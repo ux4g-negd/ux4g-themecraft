@@ -1,0 +1,43 @@
+<svg width="1920" height="960" viewBox="0 0 1920 960" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="cover-bg" x1="0" y1="0" x2="1920" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6A4EFF"/>
+      <stop offset="1" stop-color="#A66ACC"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="960" fill="url(#cover-bg)"/>
+
+  <!-- white app-icon tile with brush -->
+  <g transform="translate(160 175)">
+    <rect width="150" height="150" rx="34" fill="#FFFFFF"/>
+    <g transform="translate(33 33) scale(3.5)" fill="#6A4EFF">
+      <path d="M7 14c-1.66 0-3 1.34-3 3 0 1.31-1.16 2-2 2 .92 1.22 2.49 2 4 2 2.21 0 4-1.79 4-4 0-1.66-1.34-3-3-3zm13.71-9.37l-1.34-1.34c-.39-.39-1.02-.39-1.41 0L9 12.25 11.75 15l8.96-8.96c.39-.39.39-1.02 0-1.41z"/>
+    </g>
+  </g>
+
+  <text x="160" font-family="Inter, system-ui, sans-serif" font-size="96" font-weight="700" fill="#FFFFFF">
+    <tspan x="160" y="455">UX4G</tspan>
+    <tspan x="160" y="565">Theme Craft</tspan>
+  </text>
+  <text x="164" font-family="Inter, system-ui, sans-serif" font-size="36" font-weight="400" fill="#FFFFFF" opacity="0.92">
+    <tspan x="164" y="642">Re-colour and re-font the UX4G design</tspan>
+    <tspan x="164" y="690">system — written to your variables.</tspan>
+  </text>
+
+  <!-- preview card -->
+  <g transform="translate(1090 230)">
+    <rect width="670" height="500" rx="32" fill="#FFFFFF"/>
+    <text x="48" y="78" font-family="Inter, system-ui, sans-serif" font-size="26" font-weight="500" fill="#6B6B6B">Colour palette</text>
+    <rect x="48" y="100" width="174" height="110" rx="18" fill="#6A4EFF"/>
+    <rect x="248" y="100" width="174" height="110" rx="18" fill="#FFA827"/>
+    <rect x="448" y="100" width="174" height="110" rx="18" fill="#A66ACC"/>
+    <text x="135" y="248" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="22" fill="#6B6B6B">Primary</text>
+    <text x="335" y="248" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="22" fill="#6B6B6B">Secondary</text>
+    <text x="535" y="248" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="22" fill="#6B6B6B">Tertiary</text>
+    <line x1="48" y1="296" x2="622" y2="296" stroke="#EBEBEB" stroke-width="2"/>
+    <text x="48" y="350" font-family="Inter, system-ui, sans-serif" font-size="26" font-weight="500" fill="#6B6B6B">Typography</text>
+    <text x="48" y="452" font-family="Inter, system-ui, sans-serif" font-size="104" font-weight="700" fill="#1E1E1E">Ag</text>
+    <text x="220" y="420" font-family="Inter, system-ui, sans-serif" font-size="36" font-weight="500" fill="#1E1E1E">Noto Sans</text>
+    <text x="220" y="460" font-family="Inter, system-ui, sans-serif" font-size="24" fill="#6B6B6B">Default &amp; display fonts</text>
+  </g>
+</svg>
