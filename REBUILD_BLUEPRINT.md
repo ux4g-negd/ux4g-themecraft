@@ -4,7 +4,9 @@
 
 Everything needed is here: prerequisites, the exact Figma variable contract the plugin depends on, the full scaffold commands, every source file reproduced verbatim, both deployment paths, the four new capabilities requested for 3.0, and the full list of values to change for your own identity.
 
-You do not need access to the original repository to follow this document. The only things it cannot carry are binary assets (three PNG/SVG pairs and one background image) — those are listed with exact specs in §16.3 so they can be recreated or copied.
+The document stands alone: it does not require access to the repository to follow. The only things it cannot carry are binary assets (three PNG/SVG pairs and one background image), which already exist in this repo and are specified in §16.3 in case one ever needs recreating.
+
+**Note on how this will actually be used.** The plan is to **update the existing plugin and the existing codebase**, not to rebuild from an empty folder. The manifest id stays as it is and the 3.0 work ships as new versions of the published plugin. §0.4 explains how to read the document for that path; §3.1 covers what keeping the registration commits you to.
 
 ---
 
@@ -42,8 +44,27 @@ Every placeholder appears in angle brackets. The complete list, with the exact f
 |---|---|---|
 | `<YOUR_GH_USER>` | GitHub user or org that owns the Pages site | `my-gov-org` |
 | `<YOUR_PAGES_REPO>` | Repo name serving the hosted UI | `themecraft-ui` |
-| `<YOUR_PLUGIN_ID>` | Figma-issued manifest id (see §6.1) | `1234567890123456789` |
 | `<YOUR_DS_FILE_KEY>` | File key of your design-system source file | `C3Kecl9nh78LLblDUn28P6` |
+
+There is deliberately **no placeholder for the plugin id**. This work continues the existing plugin registration, so the id is a fixed, known value — `1650105486933800714` — and must not be changed. See §3.1.
+
+### 0.4 Updating the existing plugin vs. rebuilding from scratch
+
+This document is written as a from-scratch blueprint, but the actual plan is to **evolve the existing codebase and the existing plugin registration**. Both uses are supported. Read it differently depending on which you are doing.
+
+| You are… | How to read this document |
+|---|---|
+| **Updating the existing repo and plugin** (the actual plan) | Skip §5 and §6–§11 as build instructions — those files already exist on disk. Use them as a **reference and diff baseline** instead: every code block there is byte-identical to what is currently committed, so anything that differs is a change someone made outside this document. Your entry points are §4, §14, §15, §17. |
+| **Rebuilding from an empty folder** | Follow §0.2 top to bottom. |
+
+For the update path the working order is:
+
+1. **§17** — run the checklist against the *current* build first, so you have a known-good baseline. A quirk you did not cause is much cheaper to identify before you start changing things than after.
+2. **§4** — re-confirm the variable contract against the file you will test on.
+3. **§14.5** — build the preflight validation first; everything else in §14 is safer with it in place.
+4. **§14** — the four new capabilities, in the order given there.
+5. **§15** — the values specific to this build, for the hosting migration.
+6. **§17** again, then §16 to publish the new version.
 
 ---
 
@@ -108,15 +129,29 @@ These four were decided up front. The document is written to them.
 | **Depth** | Full blueprint, all source verbatim | §6–§12 contain every file in full |
 | **Your changes** | Bake in the four new capabilities **and** flag all customisation points | §14 specifies the new work; §15 lists every value to change |
 | **UI hosting** | Document both paths | §13.2 (inline, the base) and §13.3 (hosted UI, the optional upgrade) |
-| **Plugin identity** | Fresh registration, same branding | New manifest id from Figma; keep the "UX4G Theme Craft" name, logo, and "Theme Craft 2.0" product label |
+| **Plugin identity** | **Keep the existing registration** | Manifest id stays `1650105486933800714`. This work ships as new **versions** of the existing plugin, not as a separate plugin. |
 
-### 3.1 On the fresh registration
+### 3.1 On keeping the existing registration
 
-The original plugin's manifest id is `1650105486933800714`. **Do not reuse it.** That id belongs to an existing Figma registration; a second plugin cannot claim it, and pointing a new codebase at it would make your build a new *version* of that listing rather than a separate plugin.
+**The manifest id stays exactly as it is. Do not change it.**
 
-To get your own id: open Figma desktop → **Plugins → Development → New plugin…** → choose "Figma design", give it a name → Figma creates a scaffold folder containing a `manifest.json` with a freshly issued `id`. Copy that id into the manifest in §6.1 as `<YOUR_PLUGIN_ID>`, then discard the rest of the scaffold.
+```json
+"id": "1650105486933800714"
+```
 
-The branding stays: name `UX4G Theme Craft`, the inline UX4G logo SVG in the topbar (reproduced verbatim in §10.1), and the product label "Theme Craft 2.0" — bump that string to "3.0" once §14 is implemented.
+Specifically: do not regenerate it, and do not run **Plugins → Development → New plugin…** to "start clean" — that issues a *different* id and silently splits the work into a second, unrelated plugin listing with none of the existing installs.
+
+What follows from keeping the id:
+
+| Consequence | Detail |
+|---|---|
+| **Everything ships as a version bump** | The 3.0 work becomes the next version of the existing listing. Figma's version counter already includes the earlier private development versions, cannot be reset, and is not shown prominently to the public. See §16.2. |
+| **Existing installs follow you** | Anyone who already has the plugin keeps it and receives the update. This is the main reason to keep the id — and it is exactly why the hosted-URL migration in §14.1 needs a grace period rather than a hard cutover. |
+| **Figma review applies to each new public version** | Budget for it, and pre-clear the checklist in §16.1 rather than reacting to a rejection. |
+| **Branding continuity is expected** | Keep the name `UX4G Theme Craft`, the inline UX4G logo SVG in the topbar (§10.1), and the product wording. Bump the visible `2.0` string to `3.0` once §14 lands. A published plugin that changes its name and appearance in the same release reads as a different product to people who already have it. |
+| **Name authorisation is inherited, not avoided** | Publishing under a government-associated name still needs authorisation from the owning body (§16.1, item 7). Continuing an existing registration inherits that obligation rather than removing it. |
+
+> **The one real risk in keeping the id.** It binds the new code to the already-published listing, so a regression ships to everyone who has the plugin installed. A fresh registration would have contained the blast radius; this does not. That is the trade being made for install continuity, and §17 is the mitigation — run it against a **duplicate** design-system file before publishing any version, never against a live one and never after the fact.
 
 ---
 
@@ -309,7 +344,7 @@ Two variants. Pick one based on §13.
 ```json
 {
   "name": "UX4G Theme Craft",
-  "id": "<YOUR_PLUGIN_ID>",
+  "id": "1650105486933800714",
   "api": "1.0.0",
   "main": "dist/code.js",
   "ui": "dist/ui.html",
@@ -330,7 +365,7 @@ Two variants. Pick one based on §13.
 ```json
 {
   "name": "UX4G Theme Craft",
-  "id": "<YOUR_PLUGIN_ID>",
+  "id": "1650105486933800714",
   "api": "1.0.0",
   "main": "dist/code.js",
   "ui": "dist/ui.html",
@@ -7401,19 +7436,30 @@ The smallest change, but it touches published surface area, so do it early and o
 |---|---|---|---|
 | `theme-craft-demo/vite.config.ts` | `HOSTED_UI_URL`, line 14 | `https://akarshanchauhan.github.io/ux4g-themecraft-2.0/` | `https://<YOUR_GH_USER>.github.io/<YOUR_PAGES_REPO>/` |
 | `manifest.json` | `networkAccess.allowedDomains` | `https://akarshanchauhan.github.io` | `https://<YOUR_GH_USER>.github.io` |
-| `manifest.json` | `id` | `1650105486933800714` | `<YOUR_PLUGIN_ID>` |
 
 The URL must keep its **trailing slash** — the stub concatenates `?v=` directly onto it, and without the slash you get a malformed path.
+
+**The manifest `id` is not in this table and must not change** (§3.1). Only the host moves; the plugin's identity stays put.
 
 #### 14.1.2 Migration steps
 
 1. Create `<YOUR_PAGES_REPO>` under `<YOUR_GH_USER>` and enable Pages (§13.3).
-2. Update both files above.
-3. `npm run build:plugin`.
-4. Upload the new `gh-pages/index.html` to the new repo.
-5. Reimport the manifest in Figma (Channel B — the manifest changed).
-6. Confirm the plugin loads from the new host: open it, and check the network tab of the plugin's dev console (**Plugins → Development → Open console**).
-7. **Keep the old Pages site alive for at least one release cycle.** Any already-installed copy of the old plugin still points at the old URL; deleting it immediately breaks those users with the offline message.
+2. **Publish the new site with a copy of the *current* UI first**, before changing anything in the code. Confirm it loads in a browser. Migrating to a host that turns out to be misconfigured is a much worse failure once real users are pointed at it.
+3. Update both files above.
+4. `npm run build:plugin`.
+5. Upload the new `gh-pages/index.html` to the new repo.
+6. Reimport the manifest in Figma (Channel B — the manifest changed).
+7. Confirm the plugin loads from the new host: open it and check the network tab of the plugin's dev console (**Plugins → Development → Open console**).
+
+> **The install-continuity problem — read before cutting over.**
+>
+> Because the plugin id is unchanged (§3.1), there is a population of users who already have this plugin installed and whose copy still points at the **old** URL. Their manifest only updates when they receive the new published version, and that is not instantaneous — it depends on Figma review and on when they update.
+>
+> Consequences:
+>
+> - **Keep the old Pages site serving a working UI until the new version has fully rolled out.** Deleting it the day you cut over shows every existing user the offline message. Treat it as decommissionable only after the new version is live and adopted, not after your own test passes.
+> - **Keep both sites in sync during the overlap.** The old URL should serve the same build, not a frozen old one — otherwise users on the old manifest silently run stale code while you believe everyone is current.
+> - **Do not reuse the old repo name elsewhere.** A repo name freed on GitHub can be claimed by someone else, and that URL is hard-coded into manifests already installed on other people's machines. This is the one irreversible step in the migration.
 
 #### 14.1.3 Custom domain (optional)
 
@@ -7771,15 +7817,17 @@ This is roughly a day of work and it prevents the single worst failure mode the 
 
 ---
 
-## 15. Customisation points — every value to change
+## 15. Customisation points — every build-specific value
 
-The complete list of things that are specific to the original build. Work top to bottom.
+The complete list of values that are specific to this build rather than inherent to the plugin. Work top to bottom.
 
-### 15.1 Must change — the build will be wrong without these
+Row 1 is the exception that proves the rule: it is listed **because** it is the one identifier that must survive untouched, and it sits at the top so nobody changes it while working through the rest of the table.
+
+### 15.1 Identity and hosting — get these wrong and the build is wrong
 
 | # | What | File | Where | Current value |
 |---|---|---|---|---|
-| 1 | Plugin manifest id | `manifest.json` | `"id"` | `1650105486933800714` → `<YOUR_PLUGIN_ID>` |
+| 1 | Plugin manifest id | `manifest.json` | `"id"` | **Leave unchanged** at `1650105486933800714`. Changing it creates a separate plugin and orphans every existing install. See §3.1. |
 | 2 | Hosted UI URL (Path B only) | `theme-craft-demo/vite.config.ts` | `HOSTED_UI_URL`, line 14 | `https://akarshanchauhan.github.io/ux4g-themecraft-2.0/` |
 | 3 | Allowed domain (Path B only) | `manifest.json` | `networkAccess.allowedDomains[2]` | `https://akarshanchauhan.github.io` |
 | 4 | Network reasoning | `manifest.json` | `networkAccess.reasoning` | Must describe **your** actual behaviour. Rewrite entirely on Path A. |
@@ -7885,13 +7933,18 @@ The original went through a review-compliance pass. These are the fixes that cam
 3. **Apply** — one click, with a before → after review. Nothing changes until you confirm.
 4. **How to use** — duplicate the UX4G design system file → run the plugin → customise → Apply.
 
-**Release notes** — for a first public release, "Initial public release" is sufficient and honest.
+**Release notes** — this is where the version-continuity decision (§3.1) shows up in practice.
 
-**Version numbering.** Figma's version counter includes private development versions, cannot be reset, and is only visible in version history. The original reached v6 before its first public release. This is normal; do not register a new plugin just to get a clean "v1".
+- If the plugin has **not yet been published publicly**, the pending release is still its first public one, and "Initial public release" is sufficient and honest regardless of what number Figma assigns it.
+- If it **has** been published, each 3.0 capability ships as its own version bump with notes describing what changed. Write them for users, not for the changelog: "Spacing and radius can now be themed" rather than "added applySpacing to code.ts".
+
+Given the scope of §14, resist shipping all four capabilities in one version. Independent releases mean a regression in, say, the spacing writer can be rolled back without also withdrawing token export — which matters a great deal more now that the id is shared with the published listing and every release reaches existing installs.
+
+**Version numbering.** Figma's counter includes private development versions, **cannot be reset**, and appears only in version history rather than prominently on the listing. This build was already at v6, so the next release is v7 or later. That is expected and not worth engineering around — and specifically, it is not a reason to register a new plugin, which would cost every existing install (§3.1).
 
 ### 16.3 Binary assets
 
-The four binaries cannot be embedded in a markdown file. Copy them from the original repo, or recreate them to these specs.
+These binaries cannot be embedded in a markdown file. They already exist in this repo — the specs below are for verification, or for recreating an asset if one is ever lost.
 
 | Asset | Location | Spec |
 |---|---|---|
