@@ -4,6 +4,8 @@ A step-by-step guide for getting the plugin running on a fresh Windows machine. 
 
 Estimated time: **15 minutes** (first time), **2 minutes** (everyday rebuild).
 
+> Looking for how the plugin actually works inside, or what changed in 3.0? See **`PROJECT_HANDOVER.md`**.
+
 ---
 
 ## Step 1 — Install Node.js (one time only)
@@ -11,7 +13,7 @@ Estimated time: **15 minutes** (first time), **2 minutes** (everyday rebuild).
 Node.js is the JavaScript runtime that builds the plugin.
 
 1. Go to **https://nodejs.org**
-2. Click the big green button labelled **"LTS"** (currently version 20)
+2. Click the big green button labelled **"LTS"** (any current LTS is fine)
 3. Run the downloaded `.msi` installer — accept all defaults, click Next through every screen
 4. When it finishes, close any open PowerShell or Command Prompt windows (Node only shows up in *new* terminal windows)
 
@@ -22,7 +24,7 @@ node --version
 npm --version
 ```
 
-You should see something like `v20.18.0` and `10.9.0`. If you get *"node is not recognized"*, restart the PC and try again — the PATH variable needs a refresh.
+You should see a version number for each (Node 20 or newer is fine). If you get *"node is not recognized"*, restart the PC and try again — the PATH variable needs a refresh.
 
 ---
 
@@ -43,16 +45,18 @@ Get the project from whoever shared it with you — either:
 - **From a Git repo:** open PowerShell, then
   ```powershell
   cd C:\dev
-  git clone <repository-url-your-team-shared> "UX4G Figma Plugin"
+  git clone https://github.com/ux4g-negd/ux4g-themecraft.git
   ```
-- **From a zip file:** unzip it to a location *outside OneDrive* — for example `C:\dev\UX4G Figma Plugin\`. Keeping it outside OneDrive avoids file-lock errors during the build step.
+- **From a zip file:** unzip it to a location *outside OneDrive* — for example `C:\dev\ux4g-themecraft\`. Keeping it outside OneDrive avoids file-lock errors during the build step.
 
 After this step, you should have a folder containing:
 
 ```
-UX4G Figma Plugin/
+ux4g-themecraft/
 ├── manifest.json
+├── dist/                    (the built plugin, already committed)
 ├── theme-craft-demo/        (the React UI source code)
+├── PROJECT_HANDOVER.md      (how the plugin works internally)
 └── README.md                (this file)
 ```
 
@@ -65,7 +69,7 @@ This downloads all the libraries the plugin needs (React, Vite, etc.) into a `no
 In PowerShell:
 
 ```powershell
-cd "C:\dev\UX4G Figma Plugin\theme-craft-demo"
+cd "C:\dev\ux4g-themecraft\theme-craft-demo"
 npm install
 ```
 
@@ -91,8 +95,8 @@ Takes about 5 seconds. You should see output ending with:
 
 ```
 ✓ built in 1.6s
-..\dist\code.js  806b
-Done in 9ms
+..\dist\code.js  24.5kb
+⚡ Done in 9ms
 ```
 
 **Verify.** Go up one folder and check that a `dist/` folder now exists with two files:
@@ -105,8 +109,8 @@ ls dist
 Expected output:
 
 ```
-code.js     ← ~800 bytes
-ui.html     ← ~275 KB
+code.js     ← ~24 KB
+ui.html     ← ~430 KB
 ```
 
 If you don't see both files, re-run `npm run build:plugin` from inside `theme-craft-demo/`.
@@ -130,7 +134,7 @@ A confirmation toast appears: *"UX4G Theme Craft has been imported"*.
 ## Step 7 — Run it
 
 1. **Plugins → Development → UX4G Theme Craft**
-2. The plugin window opens at 420×680 pixels
+2. The plugin window opens at 420×686 pixels
 3. You should see the Colors tab loaded with the default UX4G palette
 
 Pin it to the Figma toolbar by hovering the plugin name and clicking the bookmark icon — that way you don't need to hunt through the menu every time.
@@ -144,7 +148,7 @@ You only need to redo Steps 5–7 (build + re-import isn't needed — Figma re-r
 **If you pull new code** from the team's repo:
 
 ```powershell
-cd "C:\dev\UX4G Figma Plugin\theme-craft-demo"
+cd "C:\dev\ux4g-themecraft\theme-craft-demo"
 git pull
 npm install          # only if package.json changed
 npm run build:plugin
@@ -155,7 +159,7 @@ Then in Figma: **Plugins → Development → Reset & restart UX4G Theme Craft**.
 **Working on the UI itself** (developers only):
 
 ```powershell
-cd "C:\dev\UX4G Figma Plugin\theme-craft-demo"
+cd "C:\dev\ux4g-themecraft\theme-craft-demo"
 npm run dev
 ```
 
@@ -182,7 +186,7 @@ If something else goes wrong: open PowerShell in `theme-craft-demo/`, run the fa
 ## What gets built and where
 
 ```
-UX4G Figma Plugin/                 ← project root, contains manifest
+ux4g-themecraft/                   ← project root, contains manifest
 ├── manifest.json                  ← what Figma imports
 ├── dist/                          ← created by `npm run build:plugin`
 │   ├── code.js                    ← Figma sandbox code (runs in Figma's QuickJS VM)
