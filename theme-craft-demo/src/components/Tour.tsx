@@ -35,7 +35,9 @@ export function Tour({ steps, index, onNext, onBack, onClose }: Props) {
   const [cardPos, setCardPos] = useState<CardPos | null>(null);
 
   // 1) Find + measure the target (relative to the plugin frame). Retries across
-  //    frames because a tab switch unmounts/remounts the target element.
+  //    frames because a tab switch can take a moment to show the target. Both tabs
+  //    stay mounted, so a target can exist twice (e.g. each tab's footer): use the
+  //    one that is actually visible.
   useLayoutEffect(() => {
     const plugin = document.querySelector('.plugin') as HTMLElement | null;
     if (!plugin) return;
@@ -43,7 +45,8 @@ export function Tour({ steps, index, onNext, onBack, onClose }: Props) {
     let tries = 0;
     const measure = () => {
       if (!step.target) { setRect(null); return; }
-      const el = plugin.querySelector(`[data-tour="${step.target}"]`) as HTMLElement | null;
+      const el = Array.from(plugin.querySelectorAll<HTMLElement>(`[data-tour="${step.target}"]`))
+        .find(n => n.offsetWidth > 0 && n.offsetHeight > 0) || null;
       if (!el) { if (tries++ < 40) raf = requestAnimationFrame(measure); return; }
       el.scrollIntoView({ block: 'nearest', behavior: 'auto' });
       const pr = plugin.getBoundingClientRect();

@@ -1,16 +1,17 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { DEFAULTS, DEFAULT_RAMPS } from './lib/templates';
 import { UI_FONTS, DISPLAY_FONTS, SCALE_FAMILIES, buildFontCatalogue, type ScaleFamily, type FontEntry } from './lib/fonts';
-import { generateRamp, isValidHex, normalizeHex, type Ramp, type Stop } from './lib/ramp';
-import { contrastRatio } from './lib/wcag';
+import { generateRamp, isValidHex, normalizeHex, type Ramp } from './lib/ramp';
 import { inFigma, postToPlugin, onPluginMessage } from './lib/bridge';
 import ColorsTab from './components/ColorsTab';
 import TypographyTab from './components/TypographyTab';
+import { recommendedFonts } from './components/LanguageTypography';
 import { Icon } from './components/Icon';
 import { Button } from './components/Button';
 import { SemanticPreviewContent, ComponentPreviewContent, TypeScalePreviewContent } from './components/Previews';
 import { ApplySummary } from './components/ApplySummary';
 import { Tour, type TourStep } from './components/Tour';
+import { ColorInfo } from './components/ColorInfo';
 
 const TOUR_SEEN_KEY = 'ux4g_tc_welcome_seen';
 // First run = no record in localStorage (guarded — storage can be unavailable in
@@ -18,21 +19,24 @@ const TOUR_SEEN_KEY = 'ux4g_tc_welcome_seen';
 function readTourSeen(): boolean {
   try { return localStorage.getItem(TOUR_SEEN_KEY) === '1'; } catch { return false; }
 }
+// Inside Figma the plugin page has no usable localStorage, so the sandbox keeps the
+// flag in figma.clientStorage and reports it with the file state on open.
 function markTourSeen() {
+  if (inFigma()) postToPlugin({ type: 'tour-seen' });
   try { localStorage.setItem(TOUR_SEEN_KEY, '1'); } catch { /* storage blocked — show again next time */ }
 }
 
 // Guided walkthrough — each step spotlights a real element (by its data-tour
 // attribute) and switches to the tab that element lives on.
 const TOUR_STEPS: TourStep[] = [
-  { target: null, tab: 'colors', title: 'Theme Craft 2.0',
+  { target: null, tab: 'colors', title: 'Theme Craft 3.0',
     body: "Customise UX4G design system's colours and type styles so they match your own brand or style guide, then apply them straight into the file's Figma variables." },
   { target: 'tabs', tab: 'colors', title: 'Two tabs to work in',
     body: <>Everything lives under <strong>Colours</strong> and <strong>Typography</strong>. Switch between them here at any time.</> },
   { target: 'templates', tab: 'colors', title: 'Start from a template',
     body: 'Jump-start from an official DBIM or UX4G colour palette, or build your own below.' },
   { target: 'primary', tab: 'colors', title: 'Your Primary colour',
-    body: <>Pick a brand colour and the full 11-stop ramp (50–950) builds automatically. The <strong>AA</strong> badge marks the 600 stop, the first that's safe for text on white.</> },
+    body: <>Pick a brand colour and the full 11-stop ramp (50–950) builds automatically. The <strong>AA</strong> badge marks the first stop that's safe for text on white.</> },
   { target: 'accent', tab: 'colors', title: 'Accent colours',
     body: <>Out of the box, the system's components are themed from your <strong>Primary</strong> alone. But your brand may also have Secondary &amp; Tertiary colours. Add them here so they're available to pick when building with the design system.</> },
   { target: 'suggest', tab: 'colors', title: 'Suggest accents',
@@ -40,7 +44,7 @@ const TOUR_STEPS: TourStep[] = [
   { target: 'typography', tab: 'typography', title: 'Default & Display fonts',
     body: <>Your system uses two fonts: a <strong>Default</strong> font for all working text (Heading, Title, Body, Label), and a <strong>Display</strong> font reserved for large headings. Set each one here.</> },
   { target: 'typo-edit-panel', tab: 'typography', title: 'Change fonts & weights',
-    body: <>Map a font to a new family from here. Theme Craft auto-fills the weight for each style (Regular, Medium, SemiBold, Bold), and you can fine-tune any of them by hand.</> },
+    body: <>Pick the font to map to from here. Theme Craft fills in each weight (Regular, Medium, SemiBold, Bold) from the styles that font ships.</> },
   { target: 'apply', tab: 'typography', title: 'Review & apply',
     body: 'When you’re ready, this shows a before → after summary of every colour and font change. Nothing is written to your file until you confirm.' },
   { target: 'help', tab: 'typography', title: 'Replay anytime',
@@ -58,19 +62,12 @@ function useSafeRamp(hex: string): Ramp | null {
   }, [hex]);
 }
 
-function hexToRgbTriplet(hex: string): string {
-  const h = hex.replace('#', '');
-  return `${parseInt(h.slice(0, 2), 16)}, ${parseInt(h.slice(2, 4), 16)}, ${parseInt(h.slice(4, 6), 16)}`;
-}
-
-// Stops to fall back to (dark → darker) when the raw Primary is too light to read on white.
-const UI_ACCENT_STOPS: Stop[] = ['600', '700', '800', '900', '950'];
-
 export default function App() {
   const [tab, setTab] = useState<TabKey>('colors');
+  const [colorInfoOpen, setColorInfoOpen] = useState(false);
 
   // Guided tour — auto-shown on first run, reopenable from the topbar help button.
-  const [tourOpen, setTourOpen] = useState(() => !readTourSeen());
+  const [tourOpen, setTourOpen] = useState(() => !inFigma() && !readTourSeen());
   const [tourStep, setTourStep] = useState(0);
   const startTour = useCallback(() => { setTourStep(0); setTourOpen(true); }, []);
   const closeTour = useCallback(() => { markTourSeen(); setTourOpen(false); }, []);
@@ -122,38 +119,6 @@ export default function App() {
     ? officialOrGen(tertiaryHex, DEFAULTS.tertiary, DEFAULT_RAMPS.tertiary as Ramp, genTertiaryRamp)
     : (loadedRamps.tertiary ?? officialOrGen(tertiaryHex, DEFAULTS.tertiary, DEFAULT_RAMPS.tertiary as Ramp, genTertiaryRamp));
 
-  // Theme the plugin's own chrome (buttons, links, selected states) with the user's
-  // Primary. Use the raw colour when it has enough contrast on white; otherwise drop
-  // to the darkest-enough ramp stop so the UI stays readable for light/pastel primaries.
-  useEffect(() => {
-    let accent = isValidHex(primaryHex) ? normalizeHex(primaryHex) : DEFAULTS.primary;
-    if (contrastRatio(accent, '#FFFFFF') < 4.5 && primaryRamp) {
-      const stop = UI_ACCENT_STOPS.find(s => contrastRatio(primaryRamp[s], '#FFFFFF') >= 4.5) ?? '700';
-      accent = primaryRamp[stop];
-    }
-    const root = document.documentElement;
-    root.style.setProperty('--accent-brand', accent);
-    root.style.setProperty('--accent-rgb', hexToRgbTriplet(accent));
-  }, [primaryHex, primaryRamp]);
-
-  // Expose Secondary & Tertiary as RGB triplets so the Accent Colours card can tint
-  // its border + background from them (raw colours — used only as subtle washes).
-  useEffect(() => {
-    const root = document.documentElement;
-    if (isValidHex(secondaryHex)) {
-      root.style.setProperty('--secondary-rgb', hexToRgbTriplet(normalizeHex(secondaryHex)));
-      // Contrast-safe fill: drop to the darkest-enough ramp stop when the raw secondary
-      // is too light/vibrant for white text (e.g. a bright orange), so labels stay legible.
-      let fill = normalizeHex(secondaryHex);
-      if (contrastRatio(fill, '#FFFFFF') < 4.5 && secondaryRamp) {
-        const stop = UI_ACCENT_STOPS.find(s => contrastRatio(secondaryRamp[s], '#FFFFFF') >= 4.5) ?? '700';
-        fill = secondaryRamp[stop];
-      }
-      root.style.setProperty('--secondary-brand', fill);
-    }
-    if (isValidHex(tertiaryHex))  root.style.setProperty('--tertiary-rgb',  hexToRgbTriplet(normalizeHex(tertiaryHex)));
-  }, [secondaryHex, tertiaryHex, secondaryRamp]);
-
   // Typography state
   const [uiFontIdx, setUiFontIdx] = useState(0);
   const [displayFontIdx, setDisplayFontIdx] = useState(0);
@@ -165,6 +130,14 @@ export default function App() {
   const [loadedFamilies, setLoadedFamilies] = useState<{ ui: string | null; display: string | null }>({ ui: null, display: null });
 
   const [stateReceived, setStateReceived] = useState(false);
+  // Multilingual: the Language collection's modes, and which one is being themed.
+  // Which token structure this file uses: 'multilingual' (Language collection),
+  // 'legacy' (Base font variables only), or 'none' (neither — usually a consuming file).
+  const [structure, setStructure] = useState<'multilingual' | 'legacy' | 'none'>('none');
+  const [languages, setLanguages] = useState<any[]>([]);
+  const [legacyState, setLegacyState] = useState<any>(null);
+  // Per-language edits, keyed by mode id. Only changed languages are written on Apply.
+  const [langEdits, setLangEdits] = useState<Record<string, { primary?: string; display?: string }>>({});
   // Apply progress: the sandbox writes can take a few seconds (font loading), so block + show a spinner.
   const [applying, setApplying] = useState(false);
   // Unified "Review & apply" dialog (covers colours + typography).
@@ -173,7 +146,15 @@ export default function App() {
   // overrides). Held here so we can apply typography even from the Colours tab.
   const typoPayloadRef = useRef<unknown>(null);
   // Which applies are still in-flight (each gets its own apply-done from the sandbox).
-  const pendingApply = useRef<{ colors?: any; typography?: any }>({});
+  const pendingApply = useRef<{ colors?: any; ramps?: any; typography?: any }>({});
+  // The file now holds the ramps just written, so show those instead of the ones read on open.
+  const keepAppliedRamps = (r: { primary?: Ramp; secondary?: Ramp; tertiary?: Ramp } | undefined) => {
+    if (r) setLoadedRamps(cur => ({
+      primary: r.primary ?? cur.primary,
+      secondary: r.secondary ?? cur.secondary,
+      tertiary: r.tertiary ?? cur.tertiary,
+    }));
+  };
 
   const catalogue = useMemo(
     () => (figmaFonts ? buildFontCatalogue(figmaFonts) : { ui: UI_FONTS, display: DISPLAY_FONTS }),
@@ -202,6 +183,7 @@ export default function App() {
     if (!inFigma()) return;
     const off = onPluginMessage((m) => {
       if (m.type === 'state') {
+        if (!m.tourSeen) setTourOpen(true);
         const c = m.colors || {};
         if (c.primary)   setPrimaryHex(c.primary);
         if (c.secondary) setSecondaryHex(c.secondary);
@@ -214,13 +196,21 @@ export default function App() {
         const r = m.ramps || {};
         setLoadedRamps({ primary: r.primary || null, secondary: r.secondary || null, tertiary: r.tertiary || null });
         setLoadedFamilies({ ui: (m.fonts && m.fonts.uiFamily) || null, display: (m.fonts && m.fonts.displayFamily) || null });
+        if (m.structure) setStructure(m.structure);
+        if (Array.isArray(m.languages)) setLanguages(m.languages);
+        if (m.legacy !== undefined) setLegacyState(m.legacy);
+        setLangEdits({});
         setStateReceived(true);
       } else if (m.type === 'fonts') {
         setFigmaFonts(Array.isArray(m.families) ? m.families : []);
       } else if (m.type === 'apply-done') {
         const pend = pendingApply.current;
-        if (m.kind === 'typography') { if (pend.typography) setLoadedFonts(pend.typography); delete pend.typography; }
-        else { if (pend.colors) setLoadedColors(pend.colors); delete pend.colors; }
+        if (m.kind === 'typography') {
+          if (pend.typography && pend.typography.langEdits) { setLangEdits({}); postToPlugin({ type: 'refresh' }); }
+          else if (pend.typography) setLoadedFonts(pend.typography);
+          delete pend.typography;
+        }
+        else { if (pend.colors) { setLoadedColors(pend.colors); keepAppliedRamps(pend.ramps); } delete pend.colors; delete pend.ramps; }
         // Only clear the overlay + toast once every requested apply has come back.
         if (!pend.colors && !pend.typography) {
           setApplying(false);
@@ -237,14 +227,15 @@ export default function App() {
     return off;
   }, [showToast]);
 
-  // Safety net: never leave the overlay stuck if the sandbox doesn't reply.
+  // Safety net: never leave the overlay stuck if the sandbox doesn't reply. A big file can
+  // honestly need a minute, so wait longer than that. What was sent stays in pendingApply,
+  // so a late reply still updates the screen.
   useEffect(() => {
     if (!applying) return;
     const id = setTimeout(() => {
       setApplying(false);
-      pendingApply.current = {};
-      showToast({ kind: 'error', text: 'Apply timed out. Please try again' });
-    }, 25000);
+      showToast({ kind: 'error', text: 'Figma is taking too long. Check the file, then try again' });
+    }, 120000);
     return () => clearTimeout(id);
   }, [applying, showToast]);
 
@@ -267,6 +258,52 @@ export default function App() {
     setFontsHydrated(true);
   }, [figmaFonts, stateReceived, loadedFamilies, uiFonts, displayFonts, fontsHydrated, canonUiIdx, canonDisplayIdx]);
 
+  const onLangEdit = useCallback((modeId: string, patch: { primary?: string; display?: string }) => {
+    setLangEdits(prev => ({ ...prev, [modeId]: { ...(prev[modeId] || {}), ...patch } }));
+  }, []);
+  // Reset picks the UX4G recommended fonts (Noto Sans), whatever the file holds now.
+  // A font the file already has needs no edit, so only the differing ones are kept.
+  const onResetLanguage = useCallback((modeId: string) => {
+    setLangEdits(prev => {
+      const next = { ...prev };
+      delete next[modeId];
+      const l = languages.find(x => x.id === modeId);
+      if (!l) return next;
+      const rec = recommendedFonts(l);
+      const edit: { primary?: string; display?: string } = {};
+      if (rec.primary !== l.primary) edit.primary = rec.primary;
+      if (l.hasDisplayVariable && rec.display !== l.display) edit.display = rec.display;
+      if (edit.primary || edit.display) next[modeId] = edit;
+      return next;
+    });
+  }, [languages]);
+  // Per-language typography changes, expanded into review rows. An edit that picks
+  // the family already bound is not a change, so it is dropped here and never counted,
+  // listed or written.
+  const langFontChanges = (languages as any[]).reduce((rows: any[], l: any) => {
+    const e = langEdits[l.id];
+    if (!e) return rows;
+    if (e.primary && e.primary !== l.primary) {
+      rows.push({ name: `${l.name} · Default font`, changed: true,
+                  before: l.primary || '—', after: e.primary });
+    }
+    if (e.display && e.display !== l.display) {
+      rows.push({ name: `${l.name} · Display font`, changed: true,
+                  before: l.display || '—', after: e.display });
+    }
+    return rows;
+  }, []);
+  const changedLangIds = new Set(
+    (languages as any[])
+      .filter((l: any) => {
+        const e = langEdits[l.id];
+        return !!e && ((!!e.primary && e.primary !== l.primary)
+                    || (!!e.display && e.display !== l.display));
+      })
+      .map((l: any) => l.id)
+  );
+  const anyLangChanged = changedLangIds.size > 0;
+
   const colorsChanged = {
     primary:   primaryHex   !== loadedColors.primary,
     secondary: secondaryHex !== loadedColors.secondary,
@@ -278,10 +315,15 @@ export default function App() {
     ui:      uiFontIdx !== loadedFonts.ui,
     display: displayFontIdx !== loadedFonts.display
   };
-  const anyTypoChanged = typoChanged.ui || typoChanged.display;
+  const anyTypoChanged = structure === 'multilingual'
+    ? anyLangChanged
+    : (typoChanged.ui || typoChanged.display);
   const anyChanged = anyColorsChanged || anyTypoChanged;
-  const changeCount = [colorsChanged.primary, colorsChanged.secondary, colorsChanged.tertiary,
-                       typoChanged.ui, typoChanged.display].filter(Boolean).length;
+  const colorChangeCount = [colorsChanged.primary, colorsChanged.secondary,
+                            colorsChanged.tertiary].filter(Boolean).length;
+  const changeCount = colorChangeCount + (structure === 'multilingual'
+    ? langFontChanges.length
+    : [typoChanged.ui, typoChanged.display].filter(Boolean).length);
 
   const uiFont = uiFonts[uiFontIdx] ?? uiFonts[0];
   const displayFont = displayFonts[displayFontIdx] ?? displayFonts[0];
@@ -292,36 +334,72 @@ export default function App() {
     { name: 'Secondary', changed: colorsChanged.secondary, before: loadedColors.secondary, after: secondaryHex },
     { name: 'Tertiary',  changed: colorsChanged.tertiary,  before: loadedColors.tertiary,  after: tertiaryHex },
   ];
-  const fontChanges = [
+  const legacyFontChanges = [
     { name: 'Default font', changed: typoChanged.ui,      before: famOf(uiFonts[loadedFonts.ui] ?? uiFonts[0]),                 after: famOf(uiFont) },
     { name: 'Display font', changed: typoChanged.display, before: (displayFonts[loadedFonts.display] ?? displayFonts[0])?.name, after: displayFont?.name },
   ];
+  const fontChanges = structure === 'multilingual'
+    ? (langFontChanges.length
+        ? langFontChanges
+        : [{ name: 'Typography', changed: false, before: '', after: '' }])
+    : legacyFontChanges;
 
   // Apply EVERYTHING that changed (colours + typography) in one action. Each apply
   // gets its own apply-done; the overlay clears once all of them return.
   const applyAll = useCallback(() => {
-    const pend: { colors?: any; typography?: any } = {};
+    const pend: { colors?: any; ramps?: any; typography?: any } = {};
     if (anyColorsChanged) {
       const palettes: Record<string, Ramp> = {};
       if (colorsChanged.primary   && primaryRamp)   palettes.Primary   = primaryRamp;
       if (colorsChanged.secondary && secondaryRamp) palettes.Secondary = secondaryRamp;
       if (colorsChanged.tertiary  && tertiaryRamp)  palettes.Tertiary  = tertiaryRamp;
-      postToPlugin({ type: 'apply-colors', payload: { palettes } });
+      const picked = { Primary: primaryHex, Secondary: secondaryHex, Tertiary: tertiaryHex };
+      postToPlugin({ type: 'apply-colors', payload: { palettes, picked } });
       pend.colors = { primary: primaryHex, secondary: secondaryHex, tertiary: tertiaryHex };
+      pend.ramps = { primary: palettes.Primary, secondary: palettes.Secondary, tertiary: palettes.Tertiary };
     }
-    if (anyTypoChanged && typoPayloadRef.current) {
-      postToPlugin({ type: 'apply-typography', payload: typoPayloadRef.current });
-      pend.typography = { ui: uiFontIdx, display: displayFontIdx };
+    if (anyTypoChanged) {
+      if (structure === 'multilingual') {
+        // One entry per CHANGED language. Weights come from the file unless the chosen
+        // family lacks that style, in which case the sandbox's retry resolves it.
+        const entries = languages
+          .filter(l => changedLangIds.has(l.id))
+          .map(l => {
+            const e = langEdits[l.id];
+            const primary = e.primary ?? l.primary;
+            const display = e.display ?? l.display ?? primary;
+            const w = l.weights || {};
+            return {
+              modeId: l.id,
+              primary: { family: primary, weights: {
+                Regular:  w.Regular  || 'Regular',
+                Medium:   w.Medium   || 'Medium',
+                SemiBold: w.SemiBold || 'SemiBold',
+                Bold:     w.Bold     || 'Bold',
+              } },
+              display: { family: display, weights: {
+                SemiBold: w.DisplaySemiBold || 'SemiBold',
+                Bold:     w.DisplayBold     || 'Bold',
+              } },
+            };
+          });
+        postToPlugin({ type: 'apply-typography', payload: { entries } });
+        pend.typography = { langEdits };
+      } else if (typoPayloadRef.current) {
+        postToPlugin({ type: 'apply-typography', payload: { legacy: typoPayloadRef.current } });
+        pend.typography = { ui: uiFontIdx, display: displayFontIdx };
+      }
     }
     setApplyOpen(false);
     if (inFigma()) { pendingApply.current = pend; setApplying(true); }
     else {
-      if (pend.colors) setLoadedColors(pend.colors);
+      if (pend.colors) { setLoadedColors(pend.colors); keepAppliedRamps(pend.ramps); }
       if (pend.typography) setLoadedFonts(pend.typography);
       showToast({ kind: 'success', text: 'Changes applied' });
     }
   }, [anyColorsChanged, anyTypoChanged, colorsChanged.primary, colorsChanged.secondary, colorsChanged.tertiary,
-      primaryRamp, secondaryRamp, tertiaryRamp, primaryHex, secondaryHex, tertiaryHex, uiFontIdx, displayFontIdx, showToast]);
+      primaryRamp, secondaryRamp, tertiaryRamp, primaryHex, secondaryHex, tertiaryHex, uiFontIdx, displayFontIdx,
+      structure, languages, langEdits, showToast]);
 
   // Side preview metadata
   const previewMeta: Record<Exclude<SidePreviewType, null>, { title: string; subtitle: string }> = {
@@ -345,8 +423,17 @@ export default function App() {
               </defs>
             </svg>
             <span className="brand-logo-divider" />
-            <span className="brand-product">Theme Craft <span className="brand-version">2.0</span></span>
+            <span className="brand-product">Theme Craft <span className="brand-version">3.0</span></span>
           </span>
+          <button
+            type="button"
+            className="topbar-help topbar-info"
+            onClick={() => setColorInfoOpen(true)}
+            title="How colours are made"
+            aria-label="How colours are made"
+          >
+            <Icon name="info" size={18} weight={500} />
+          </button>
           <button
             type="button"
             className="topbar-help"
@@ -359,7 +446,7 @@ export default function App() {
           </button>
         </div>
         <div className="tabbar">
-          <div className="tabs" role="tablist" data-tour="tabs">
+          <div className="tabs" role="tablist" data-tour="tabs" data-active={tab}>
             <button
               role="tab"
               aria-selected={tab === 'colors'}
@@ -376,7 +463,10 @@ export default function App() {
           </div>
         </div>
 
-        {tab === 'colors' && (
+        {/* Both tabs stay mounted, so choices on one tab survive a visit to the other.
+            They slide in on a switch; during the tour they only fade, because the tour
+            measures its targets right after switching. */}
+        <div className={`tab-page ${tourOpen ? '' : 'tab-page--left'}`} style={{ display: tab === 'colors' ? 'contents' : 'none' }}>
           <ColorsTab
             primaryHex={primaryHex} setPrimaryHex={setPrimaryHex}
             pulsePrimaryEdit={tourPulsePrimaryEdit}
@@ -396,8 +486,8 @@ export default function App() {
             onTemplateModalClose={() => setTemplateModalOpen(false)}
             onOpenSidePreview={setSidePreview}
           />
-        )}
-        {tab === 'typography' && (
+        </div>
+        <div className={`tab-page ${tourOpen ? '' : 'tab-page--right'}`} style={{ display: tab === 'typography' ? 'contents' : 'none' }}>
           <TypographyTab
             uiFontIdx={uiFontIdx} setUiFontIdx={setUiFontIdx}
             displayFontIdx={displayFontIdx} setDisplayFontIdx={setDisplayFontIdx}
@@ -416,8 +506,16 @@ export default function App() {
             activeFamily={activeFamily}
             setActiveFamily={setActiveFamily}
             onOpenSidePreview={setSidePreview}
+            structure={structure}
+            languages={languages}
+            legacyState={legacyState}
+            langEdits={langEdits}
+            onLangEdit={onLangEdit}
+            onResetLanguage={onResetLanguage}
+            figmaFamilies={(figmaFonts || []).map(f => f.family).sort()}
+            figmaFonts={figmaFonts || []}
           />
-        )}
+        </div>
 
         {toast && (
           <div className="toast-host">
@@ -449,11 +547,15 @@ export default function App() {
           />
         )}
 
+        {colorInfoOpen && primaryRamp && (
+          <ColorInfo ramp={primaryRamp} picked={primaryHex} onClose={() => setColorInfoOpen(false)} />
+        )}
+
         {applying && (
           <div className="apply-overlay" role="status" aria-live="polite">
             <span className="apply-spinner" />
             <span className="apply-overlay-text">Applying changes…</span>
-            <span className="apply-overlay-sub">Writing variables. Don't close the plugin</span>
+            <span className="apply-overlay-sub">Large files can take a minute. Don't close the plugin</span>
           </div>
         )}
       </div>

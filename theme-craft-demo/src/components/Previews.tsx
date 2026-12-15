@@ -8,11 +8,10 @@ import { UXButton, UXTextField, UXTag, VariantGroup } from './UX4G';
 export function SemanticPreviewContent({ ramp, tertiaryRamp }: { ramp: Ramp | null; tertiaryRamp: Ramp | null }) {
   if (!ramp) return <div className="t-caption">Set a valid Primary colour to see the semantic preview.</div>;
   const items = [
-    { hex: ramp['500'], stop: '500', label: 'Primary CTA · default' },
-    { hex: ramp['600'], stop: '600', label: 'Primary CTA · hover · Link text' },
-    { hex: ramp['700'], stop: '700', label: 'Primary CTA · pressed' },
-    { hex: ramp['200'], stop: '200', label: 'Primary CTA · disabled' },
-    { hex: ramp['400'], stop: '400', label: 'Focus ring' },
+    { hex: ramp['600'], stop: '600', label: 'Primary CTA · default · Link text · Focus ring' },
+    { hex: ramp['700'], stop: '700', label: 'Primary CTA · hover' },
+    { hex: ramp['800'], stop: '800', label: 'Primary CTA · pressed' },
+    { hex: ramp['300'], stop: '300', label: 'Primary border' },
     { hex: ramp['50'],  stop: '50',  label: 'Primary background tint' },
     { hex: ramp['100'], stop: '100', label: 'Subtle tint (cards)' }
   ];

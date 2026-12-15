@@ -18,11 +18,12 @@ input { font: inherit; outline: none; }
   --text-secondary:  #757575;
   --text-disabled:   #B3B3B3;
 
-  --accent-brand: #4A2BC2;
-  --accent-rgb: 74, 43, 194;   /* RGB of --accent-brand, for translucent tints */
-  --secondary-rgb: 255, 143, 31;  /* DEFAULTS.secondary #FF8F1F */
-  --secondary-brand: #9A5A00;     /* contrast-safe secondary fill (white text passes); recomputed at runtime */
-  --tertiary-rgb: 142, 85, 179;   /* DEFAULTS.tertiary  #8E55B3 */
+  /* The plugin's own screen always stays in the UX4G defaults; only the ramps change. */
+  --accent-brand: #6A4EFF;
+  --accent-rgb: 106, 78, 255;   /* RGB of --accent-brand, for translucent tints */
+  --secondary-rgb: 196, 125, 0;  /* DEFAULTS.secondary #C47D00 */
+  --secondary-brand: #A46800;     /* contrast-safe secondary fill (white text passes) */
+  --tertiary-rgb: 166, 106, 204;   /* DEFAULTS.tertiary  #A66ACC */
   --brand-purple: #4A2BC2;
 
   --status-success: #15803D;
@@ -60,7 +61,7 @@ body {
 /* ====== PLUGIN WINDOW ====== */
 .plugin {
   width: 420px;
-  height: 680px;
+  height: 686px;
   background:
     linear-gradient(180deg, rgba(var(--accent-rgb), 0.12), rgba(var(--accent-rgb), 0) 280px),
     var(--bg-default);
@@ -87,11 +88,6 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 10px;
-  background: #FFFFFF;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 .brand-logo-img {
   height: 15px;
@@ -122,15 +118,41 @@ body {
   background: transparent;
   border-bottom: 1px solid rgba(var(--accent-rgb), 0.12);
 }
+/* Segmented tabs: one track, the selected side raised in white. The track is a deeper
+   lavender because a grey one disappears into the lavender header. */
 .tabs {
+  position: relative;
   display: flex;
   width: 100%;
   gap: 0;
-  background: var(--bg-subtle);
+  background: rgba(var(--accent-rgb), 0.18);
   border-radius: 8px;
-  padding: 2px;
+  padding: 3px;
 }
-.tabs .tab { flex: 1; }
+.tabs .tab { flex: 1; position: relative; }
+/* The raised white side is one piece that slides across, not two that swap. */
+.tabs::before {
+  content: '';
+  position: absolute;
+  top: 3px; bottom: 3px; left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 6px;
+  background: var(--bg-default);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.16);
+  transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.tabs[data-active="typography"]::before { transform: translateX(100%); }
+
+/* The page eases in from the side its tab is on. The footer is the same on both, so it stays still. */
+.tab-page > .template-bar,
+.tab-page > .body { animation: tab-page-in 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+.tab-page--left  { --tab-from: -14px; }
+.tab-page--right { --tab-from: 14px; }
+@keyframes tab-page-in { from { opacity: 0; transform: translateX(var(--tab-from, 0px)); } }
+@media (prefers-reduced-motion: reduce) {
+  .tabs::before { transition: none; }
+  .tab-page > .template-bar, .tab-page > .body { animation: none; }
+}
 
 /* Colour-tab quick actions, below the tabs */
 .template-bar {
@@ -156,24 +178,19 @@ body {
 .template-bar .ui-btn .mat-icon { color: var(--accent-brand); }
 .tab {
   padding: 4px 14px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
   border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 120ms, color 120ms, box-shadow 120ms;
+  transition: color 200ms;
   min-width: 60px;
-  height: 26px;
+  height: 30px;
 }
-.tab:hover:not(.active) { color: var(--text-primary); }
-.tab.active {
-  background: var(--bg-default);
-  color: var(--accent-brand);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.06), 0 0 0 1px rgba(var(--accent-rgb), 0.30);
-}
+.tab:hover:not(.active) { color: var(--accent-brand); }
+.tab.active { color: var(--accent-brand); }
 
 /* Body — content fits the fixed plugin height, so no scroll is needed */
 .body {
@@ -843,6 +860,30 @@ button.ui-btn.ui-btn.is-active {
 
 /* First ramp stop that clears AA on white — marked in-place, no extra height */
 .ramp-bar { position: relative; }
+/* Card under a hovered swatch. The swatch itself stays still. */
+.swatch-card {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  width: 164px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg-default);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.14);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 14px;
+  white-space: nowrap;
+  animation: tooltip-in 140ms ease-out;
+}
+.swatch-card strong { color: var(--text-primary); font-size: 12px; line-height: 16px; font-weight: 600; }
+button.ramp-bar { display: block; }
+button.ramp-bar:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .ramp-col.aa-start .ramp-num { color: var(--accent-brand); font-weight: 700; }
 .ramp-aa-badge {
   position: absolute;
@@ -1130,7 +1171,7 @@ button.ui-btn.ui-btn.is-active {
    Plugin width = 420px, so overlap = 336px (negative margin pulls the panel left). */
 .side-preview {
   width: 540px;
-  height: 680px;
+  height: 686px;
   margin-left: -336px;
   background: var(--bg-default);
   border-radius: 8px;
@@ -1455,7 +1496,7 @@ button.ui-btn.ui-btn.is-active {
 
 /* ====== INLINE PREVIEW BOTTOM SHEET (Colors + Typography) ======
    Bottom sheet — full plugin width, 75% of the body area.
-   Body = 680 - 42topbar - 50tabbar - 52footer = 536px. 75% × 536 ≈ 402px. */
+   Body = 686 - 42topbar - 56tabbar - 52footer = 536px. 75% × 536 ≈ 402px. */
 /* Scrim behind the bottom sheet — dims the plugin and closes the sheet on click. */
 .inline-preview-backdrop {
   position: absolute;
@@ -1564,6 +1605,23 @@ button.ui-btn.ui-btn.is-active {
   color: var(--accent-brand);
 }
 .topbar-help:focus-visible { outline: 2px solid var(--accent-brand); outline-offset: 1px; }
+.topbar-info + .topbar-help { margin-left: 2px; }
+
+/* ====== COLOUR INFO POPUP ====== */
+.ci { gap: 14px; font-size: 12px; line-height: 1.5; color: var(--text-primary); }
+.ci section { display: flex; flex-direction: column; gap: 6px; }
+.ci h3 { font-size: 13px; font-weight: 600; margin: 0; }
+.ci p { margin: 0; color: var(--text-secondary); }
+.ci ul, .ci ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--text-secondary); }
+.ci b { color: var(--text-primary); font-weight: 600; }
+.ci code { font-size: 11px; padding: 1px 4px; border-radius: 4px; background: var(--bg-subtle); color: var(--text-primary); }
+.ci-ramp { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 2px; }
+.ci-sw { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 9px; color: var(--text-secondary); }
+.ci-sw i { display: block; width: 100%; height: 22px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(127,127,127,.2); }
+.ci-sw.on i { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+.ci-sw.on span { color: var(--text-primary); font-weight: 600; }
+.ci-link { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 600; color: var(--accent-brand); text-decoration: underline; cursor: pointer; }
+.ci-link:focus-visible { outline: 2px solid var(--accent-brand); outline-offset: 2px; border-radius: 2px; }
 
 /* Guided tour — spotlight + coach card */
 .tour { position: absolute; inset: 0; z-index: 90; }
@@ -2061,3 +2119,17 @@ button.ui-btn.ui-btn.is-active {
 .banner.error   .ic { color: var(--status-error); }
 .banner .txt { flex: 1; }
 .banner strong { font-weight: 600; display: block; }
+
+/* Language card list — visible track so it reads as scrollable; neutral grey, not brand */
+.lang-scroll { scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #9A9AA2 #ECECEF; }
+.lang-scroll::-webkit-scrollbar { width: 8px; }
+.lang-scroll::-webkit-scrollbar-track { background: #ECECEF; border-radius: 4px; }
+.lang-scroll::-webkit-scrollbar-thumb { background: #9A9AA2; border-radius: 4px; border: 2px solid #ECECEF; }
+.lang-scroll::-webkit-scrollbar-thumb:hover { background: #7B7B84; }
+
+/* Font dropdown list */
+.font-select-list { scrollbar-width: thin; scrollbar-color: #9A9AA2 transparent; }
+.font-select-list::-webkit-scrollbar { width: 8px; }
+.font-select-list::-webkit-scrollbar-track { background: transparent; }
+.font-select-list::-webkit-scrollbar-thumb { background: #C4C4CC; border-radius: 4px; border: 2px solid #fff; }
+.font-select-list::-webkit-scrollbar-thumb:hover { background: #9A9AA2; }

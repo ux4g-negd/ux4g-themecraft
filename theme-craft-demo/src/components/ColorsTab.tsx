@@ -6,6 +6,7 @@ import {
   isValidHex, normalizeHex, STOPS, type Ramp, type Mood, type AccentPair
 } from '../lib/ramp';
 import { contrastRatio } from '../lib/wcag';
+import { SwatchCard, copyText } from './SwatchCard';
 
 // Pick a readable hex-pill text colour + translucent backdrop for a given box colour.
 function pillStyle(hex: string): { color: string; background: string } {
@@ -336,6 +337,7 @@ function PaletteSection({
 
   // Lightest ramp stop that clears WCAG AA (4.5:1) on white. Stops get darker as the
   // number rises, so this stop and every darker one are AA-safe for text/icons on white.
+  const [hovered, setHovered] = useState<{ stop: (typeof STOPS)[number]; el: HTMLElement; copied?: boolean } | null>(null);
   const firstAaStop = ramp ? STOPS.find(s => contrastRatio(ramp[s], '#FFFFFF') >= 4.5) : undefined;
 
   function commit(value: string) {
@@ -414,21 +416,27 @@ function PaletteSection({
           />
         </div>
         {ramp ? (
-          <div className="ramp-tall">
+          <div className="ramp-tall" onMouseLeave={() => setHovered(null)}>
             {STOPS.map(stop => (
               <div key={stop} className={`ramp-col ${stop === firstAaStop ? 'aa-start' : ''}`}>
-                <div
+                <button
+                  type="button"
                   className="ramp-bar"
                   style={{ background: ramp[stop] }}
-                  title={`${stop}  ·  ${ramp[stop]}  ·  ${contrastRatio(ramp[stop], '#FFFFFF').toFixed(1)}:1 on white${stop === firstAaStop ? '  ·  first AA-safe stop · this and darker pass AA for text/icons on white' : ''}`}
+                  aria-label={`Copy ${title} ${stop}, ${ramp[stop]}`}
+                  onMouseEnter={e => setHovered({ stop, el: e.currentTarget })}
+                  onFocus={e => { const el = e.currentTarget; setHovered(h => h?.el === el ? h : { stop, el }); }}
+                  onBlur={() => setHovered(null)}
+                  onClick={e => setHovered({ stop, el: e.currentTarget, copied: copyText(ramp[stop].toUpperCase()) })}
                 >
                   {stop === firstAaStop && (
-                    <span className="ramp-aa-badge" title="First stop that clears WCAG AA (4.5:1) on white. This stop and darker are safe for text & icons on white">AA</span>
+                    <span className="ramp-aa-badge">AA</span>
                   )}
-                </div>
+                </button>
                 <span className="ramp-num">{stop}</span>
               </div>
             ))}
+            {hovered && <SwatchCard hex={ramp[hovered.stop]} anchor={hovered.el} copied={!!hovered.copied} />}
           </div>
         ) : (
           <div className="ramp-tall greyed">

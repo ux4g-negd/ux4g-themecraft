@@ -102,7 +102,7 @@ export const CURATED: CuratedTemplate[] = CURATED_CATEGORIES.flatMap(c => c.pale
 export const DEFAULTS = {
   primary:   '#6A4EFF',
   // Secondary's canonical "main" is its 500 stop. The official gradual ramp
-  // (generateRamp('#FFA827'), AA-anchored at 600) lands 500 on #C47D00 — the
+  // (DEFAULT_RAMPS.secondary, fixed values) lands 500 on #C47D00 — the
   // legacy #FFA827 now lives higher up as a lighter tint. Must equal
   // DEFAULT_RAMPS.secondary['500'] so the file's read-back value sits "at default"
   // (Reset stays inactive on open, and Reset produces a matching seed + ramp).

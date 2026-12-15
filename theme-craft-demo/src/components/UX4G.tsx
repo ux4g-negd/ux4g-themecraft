@@ -129,13 +129,13 @@ export function UXTextField({
   size = 'M', state = 'default', leadingIcon, trailingIcon, ramp
 }: UXTextFieldProps) {
   const d = TF_DIMS[size];
-  const brand500 = ramp?.['500'] ?? '#5C3ACA';
+  const brand600 = ramp?.['600'] ?? '#4A2BC2';
 
   let border = '1px solid #E5E5E5';
   let bg = '#FFFFFF';
   let textColor = '#171717';
 
-  if (state === 'focus') border = `2px solid ${brand500}`;
+  if (state === 'focus') border = `2px solid ${brand600}`;
   else if (state === 'error') border = '2px solid #DB372D';
   else if (state === 'disabled') { bg = '#F5F5F5'; textColor = '#A3A3A3'; }
 

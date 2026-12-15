@@ -9,8 +9,7 @@ export function inFigma(): boolean {
 }
 
 export function postToPlugin(message: PluginMessage): void {
-  // pluginId is REQUIRED when the UI is served cross-origin (our hosted https UI);
-  // without it Figma silently drops the message. '*' is safe — only our plugin runs.
+  // pluginId '*' is safe here: only our plugin runs in this frame.
   try { parent.postMessage({ pluginMessage: message, pluginId: '*' }, '*'); } catch { /* not in Figma */ }
 }
 

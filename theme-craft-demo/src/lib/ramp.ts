@@ -1,5 +1,6 @@
 import { oklch, formatHex, parse, clampChroma } from 'culori';
 import { contrastRatio } from './wcag';
+import { hexToOklch } from './oklch';
 
 export const STOPS = ['50','100','200','300','400','500','600','700','800','900','950'] as const;
 export type Stop = typeof STOPS[number];
@@ -29,54 +30,94 @@ export function normalizeHex(s: string): string {
   return t.startsWith('#') ? t.toUpperCase() : ('#' + t).toUpperCase();
 }
 
-// The "600" stop is the primary button fill (white text on it), so it must clear
-// WCAG AA (4.5:1) on white. Small margin above 4.5 so it still passes after the
-// stop's chroma easing + 6-digit hex quantization.
-const AA_ON_WHITE = 4.6;
+// The "600" stop is the primary button fill, so it must reach 4.7:1 with the button's
+// text, Colors/Neutral/50 (darker than pure white): WCAG AA (4.5:1) with a margin.
+// Both checks measure the final hex, so the result always meets it.
+const BUTTON_TEXT = '#FAFAFA';
+const AA_MIN = 4.7;
+const AA_TARGET = 4.7;
+
+const MAX_CHROMA_SHARE = 0.80;  // most of the available chroma any stop uses
+const RAMP_TOP = 0.95;          // lightness of stop 50, so every ramp starts with a light tint
+const RAMP_SPREAD = 0.40;       // lightness reach below the seed
+const DARKEST_L = 0.22;         // stop 950 reaches at least this dark: deep, but not black
+const MIN_DARK_RANGE = 0.30;    // lightness kept below a darkened 600 for 700–950
+
+const linearToSrgb = (c: number): number => c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+
+// OKLCH → sRGB 0..1. Deliberately unclamped: maxChroma finds the gamut boundary by
+// watching for channels that leave 0..1.
+function oklchToRgb(L: number, C: number, H: number): [number, number, number] {
+  const h = H * Math.PI / 180, a = C * Math.cos(h), b = C * Math.sin(h);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+  return [
+    linearToSrgb( 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    linearToSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    linearToSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+  ];
+}
+
+const inSrgb = (rgb: number[]): boolean => rgb.every(v => v >= -1e-6 && v <= 1 + 1e-6);
+
+// Largest chroma at this lightness + hue that still fits inside sRGB. Returns lo,
+// the last value confirmed inside the gamut.
+function maxChroma(L: number, H: number): number {
+  if (L <= 0 || L >= 1) return 0;
+  let lo = 0, hi = 0.42;
+  if (inSrgb(oklchToRgb(L, hi, H))) return hi;
+  for (let i = 0; i < 34; i++) {
+    const mid = (lo + hi) / 2;
+    if (inSrgb(oklchToRgb(L, mid, H))) lo = mid; else hi = mid;
+  }
+  return lo;
+}
+
+const rgbToHex = (rgb: number[]): string =>
+  '#' + rgb.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
 
 export function generateRamp(hexInput: string): Ramp {
-  const base = oklch(parse(hexInput));
-  if (!base) throw new Error(`Invalid hex: ${hexInput}`);
+  const seed = formatHex(parse(hexInput));
+  if (!seed) throw new Error(`Invalid hex: ${hexInput}`);
+  const { L: seedL, C: seedC, H: hue } = hexToOklch(seed);
 
-  const baseChroma = base.c ?? 0.1;
-  const baseHue = base.h ?? 0;
-  const brandL = base.l ?? 0.5;
+  // Chroma is a share of what exists at each lightness, so every stop is in gamut
+  // by construction. Every stop keeps the picked colour's own share, so muted picks
+  // stay muted and greys stay grey, capped so vivid picks don't reach the edge.
+  // Measured inside 0.05–0.95: at pure white or black there is no room for colour at all.
+  const seedRoom = maxChroma(Math.min(0.95, Math.max(0.05, seedL)), hue);
+  const share = Math.min(MAX_CHROMA_SHARE, seedC / Math.max(seedRoom, 1e-6));
+  const colorAt = (l: number): string => rgbToHex(oklchToRgb(l, maxChroma(l, hue) * share, hue));
 
-  // The brand's hue+chroma rendered at a given lightness (gamut-clamped) → hex.
-  const colorAt = (l: number): string =>
-    (formatHex(clampChroma({ mode: 'oklch', l, c: baseChroma, h: baseHue }, 'oklch')) ?? '#000000');
-
-  // Lightest lightness whose colour still passes AA white-text (contrast rises as L
-  // falls, so binary-search the boundary). This is the *minimal* darkening for AA.
-  let lo = 0.05, hi = 0.95;
-  for (let i = 0; i < 24; i++) {
-    const mid = (lo + hi) / 2;
-    if (contrastRatio(colorAt(mid), '#FFFFFF') >= AA_ON_WHITE) lo = mid; else hi = mid;
-  }
-  const lAA = lo;
-  // 600 = the brand darkened ONLY as far as needed: if it already passes AA, keep
-  // it as-is; otherwise darken to the AA boundary. Clamped to a sane button range.
-  const l600 = Math.max(0.30, Math.min(0.62, Math.min(brandL, lAA)));
-
-  // Remap the fixed easing curve so 600 lands at l600, with 50 and 950 anchored —
-  // keeps the scale smooth + monotonic while staying anchored to the brand colour.
-  const L50 = STOP_LIGHTNESS['50'], L600 = STOP_LIGHTNESS['600'], L950 = STOP_LIGHTNESS['950'];
-  const lightnessFor = (stop: Stop): number => {
-    const o = STOP_LIGHTNESS[stop];
-    return o >= L600
-      ? l600 + ((o - L600) / (L50 - L600)) * (L50 - l600)        // 600 → 50  (lighter)
-      : L950 + ((o - L950) / (L600 - L950)) * (l600 - L950);     // 950 → 600 (darker)
-  };
+  // Even lightness ladder from the light tint down to below the seed, always ending
+  // near black so light colours still get deep shades.
+  const maxL = RAMP_TOP;
+  let minL = Math.max(0.05, Math.min(seedL - RAMP_SPREAD, DARKEST_L));
+  const stopCount = STOPS.length - 1;
+  const index600 = STOPS.indexOf('600');
+  const ladder600 = maxL - (maxL - minL) * index600 / stopCount;
 
   const ramp = {} as Ramp;
-  for (const stop of STOPS) {
-    const l = lightnessFor(stop);
-    // Ease chroma down only at the extremes so mid/dark stops stay vivid shades of
-    // the brand (not muddy/brown), then gamut-clamp.
-    const chromaScale = 1 - Math.abs(l - 0.56) * 0.55;
-    const adjusted = clampChroma({ mode: 'oklch', l, c: baseChroma * chromaScale, h: baseHue }, 'oklch');
-    ramp[stop] = (formatHex(adjusted) ?? '#000000').toUpperCase();
+  if (contrastRatio(colorAt(ladder600), BUTTON_TEXT) >= AA_MIN) {
+    STOPS.forEach((stop, i) => { ramp[stop] = colorAt(maxL - (maxL - minL) * i / stopCount); });
+    return ramp;
   }
+
+  // 600 fails AA: darken it only as far as needed (contrast rises as L falls), then
+  // re-space the stops evenly on each side of it.
+  let lo = 0.05, hi = ladder600;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (contrastRatio(colorAt(mid), BUTTON_TEXT) >= AA_TARGET) lo = mid; else hi = mid;
+  }
+  const l600 = lo;
+  minL = Math.max(0.05, Math.min(minL, l600 - MIN_DARK_RANGE));
+  STOPS.forEach((stop, i) => {
+    ramp[stop] = colorAt(i <= index600
+      ? maxL - (maxL - l600) * i / index600
+      : l600 - (l600 - minL) * (i - index600) / (stopCount - index600));
+  });
   return ramp;
 }
 

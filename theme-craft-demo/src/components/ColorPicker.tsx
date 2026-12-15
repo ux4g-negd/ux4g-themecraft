@@ -145,9 +145,9 @@ export function ColorPicker({ anchorRef, color, onChange, onPreview, onClose }: 
   const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
   const colorWithAlpha = draft + Math.round((alphaPct / 100) * 255).toString(16).padStart(2, '0');
 
-  // The Web EyeDropper picks any pixel on screen. It needs a secure context:
-  // the browser demo (localhost) is one, and in Figma the plugin UI is served
-  // from https (see vite.config.ts), so window.EyeDropper is available in both.
+  // The Web EyeDropper picks any pixel on screen. It needs a secure context, which
+  // the browser demo (localhost) is and Figma's plugin frame isn't, so the button
+  // only shows where the browser offers it.
   async function pickWithEyeDropper() {
     if (!window.EyeDropper) return;
     try {
@@ -177,14 +177,16 @@ export function ColorPicker({ anchorRef, color, onChange, onPreview, onClose }: 
       </div>
 
       <div className="cp-footer">
-        <button
-          type="button"
-          className="cp-eyedropper"
-          onClick={pickWithEyeDropper}
-          title="Eyedropper · sample any colour on screen"
-        >
-          <Icon name="colorize" size={16} weight={500} />
-        </button>
+        {window.EyeDropper && (
+          <button
+            type="button"
+            className="cp-eyedropper"
+            onClick={pickWithEyeDropper}
+            title="Eyedropper · sample any colour on screen"
+          >
+            <Icon name="colorize" size={16} weight={500} />
+          </button>
+        )}
 
         <div className="cp-tabs" role="tablist">
           {(['Hex', 'RGB', 'HSL'] as Mode[]).map(m => (

@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "build:plugin": "vite build --mode plugin && esbuild src/plugin/code.ts --bundle --target=es2017 --format=iife --outfile=../dist/code.js",
-    "watch:plugin": "npm run build:plugin -- --watch"
+    "watch:plugin": "npm run build:plugin -- --watch",
+    "build:local": "vite build --mode localplugin && esbuild src/plugin/code.ts --bundle --target=es2017 --format=iife --outfile=../local-plugin/code.js"
   },
   "dependencies": {
     "culori": "^4.0.1",

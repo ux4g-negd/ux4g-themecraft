@@ -1,5 +1,5 @@
 {
-  "name": "UX4G Theme Craft",
+  "name": "UX4G Theme Craft 3.0",
   "id": "1650105486933800714",
   "api": "1.0.0",
   "main": "dist/code.js",
@@ -7,8 +7,8 @@
   "editorType": ["figma"],
   "documentAccess": "dynamic-page",
   "networkAccess": {
-    "allowedDomains": ["https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://akarshanchauhan.github.io"],
-    "reasoning": "The plugin UI is served as a static page from github.io so it runs in a secure browser context, which the in-plugin colour eyedropper (Web EyeDropper API) requires. No file content, selection, or personal data is ever sent to that host or anywhere else; it only serves the UI assets, and a sampled colour stays inside the plugin. fonts.googleapis.com and fonts.gstatic.com load the preview typefaces (Noto Sans family and other UI fonts) and the Material Symbols icon font used in the Type Scale preview."
+    "allowedDomains": ["https://fonts.googleapis.com", "https://fonts.gstatic.com"],
+    "reasoning": "Loads the preview typefaces (Noto Sans family and other UI fonts) and the Material Symbols icon font. The plugin's screen is bundled inside the plugin. No file content, selection, or personal data is sent anywhere."
   },
   "relaunchButtons": [
     { "command": "open", "name": "Edit theme", "multipleSelection": false }

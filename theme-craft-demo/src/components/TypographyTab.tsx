@@ -9,6 +9,7 @@ import { Button } from './Button';
 import { Tooltip } from './Tooltip';
 import { ResetConfirmPopover } from './ColorsTab';
 import { TypeScalePreviewContent } from './Previews';
+import LanguageTypography, { LegacyStructurePill } from './LanguageTypography';
 import type { SidePreviewType } from '../App';
 
 type UiWeightToken = 'Regular' | 'Medium' | 'SemiBold' | 'Bold';
@@ -54,10 +55,21 @@ type Props = {
   activeFamily: ScaleFamily;
   setActiveFamily: (f: ScaleFamily) => void;
   onOpenSidePreview: (t: SidePreviewType) => void;
+  // Token structure + multilingual
+  structure?: 'multilingual' | 'legacy' | 'none';
+  languages?: any[];
+  legacyState?: any;
+  langEdits?: Record<string, { primary?: string; display?: string }>;
+  onLangEdit?: (modeId: string, patch: { primary?: string; display?: string }) => void;
+  onResetLanguage?: (modeId: string) => void;
+  figmaFamilies?: string[];
+  figmaFonts?: { family: string; styles: string[] }[];
 };
 
 export default function TypographyTab(props: Props) {
-  const { uiFontIdx, setUiFontIdx, displayFontIdx, setDisplayFontIdx, loaded, typoChanged, anyChanged, changeCount = 0, onToast, onOpenApply, onPayloadChange, tourRevealDefaultFont, fonts, displayFonts, defaultUi, defaultDisplay, activeFamily, setActiveFamily, onOpenSidePreview } = props;
+  const { uiFontIdx, setUiFontIdx, displayFontIdx, setDisplayFontIdx, loaded, typoChanged, anyChanged, changeCount = 0, onToast, onOpenApply, onPayloadChange, tourRevealDefaultFont, fonts, displayFonts, defaultUi, defaultDisplay, activeFamily, setActiveFamily, onOpenSidePreview,
+    structure = 'none', languages = [], langEdits = {}, onLangEdit, onResetLanguage, figmaFamilies = [], figmaFonts = [] } = props;
+  const [showUpdateSteps, setShowUpdateSteps] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   // Manual weight overrides per token (token → chosen style). Cleared when "Reset" clicked.
   const [weightOverrides, setWeightOverrides] = useState<Partial<Record<AnyWeightToken, WeightKey>>>({});
@@ -129,70 +141,116 @@ export default function TypographyTab(props: Props) {
     });
   }
 
+  const typeScaleButton = (
+    <Button
+      size="sm"
+      onClick={() => setPreviewOpen(true)}
+      iconLeft={<Icon name="format_size" size={14} weight={500} />}
+    >
+      Type scale preview
+    </Button>
+  );
+
   return (
     <>
-      <div className="template-bar" style={{ justifyContent: 'flex-end' }}>
-        <Button
-          size="sm"
-          onClick={() => setPreviewOpen(true)}
-          iconLeft={<Icon name="format_size" size={14} weight={500} />}
-        >
-          Type scale preview
-        </Button>
-      </div>
+      {structure !== 'multilingual' && (
+        <div className="template-bar" style={{ justifyContent: 'flex-end' }}>
+          {typeScaleButton}
+        </div>
+      )}
 
-      <div className="body body--scroll" data-tour="typography">
-        <FontBlock
-          tour
-          forceReveal={tourRevealDefaultFont}
-          title="Default Font"
-          caption="The system's working text · Heading, Title, Body & Label"
-          tooltip="The default font drives every working text style: Heading, Title, Body and Label. It's mapped to the Font Family / Primary variable and used across the system UI."
-          isDefault={uiIsDefault}
-          resetRef={resetUiRef}
-          confirmOpen={confirmReset === 'ui'}
-          onToggleReset={() => setConfirmReset(c => c === 'ui' ? null : 'ui')}
-          onCancelReset={() => setConfirmReset(null)}
-          onConfirmReset={resetUiFont}
-          fonts={fonts}
-          valueIdx={uiFontIdx}
-          onChangeFont={setUiFontIdx}
-          font={uiFont}
-          defaultFont={fonts[defaultUi]}
-          tokens={UI_TOKENS}
-          weightOverrides={weightOverrides}
-          onSetOverride={setOverride}
-          onClearOverride={clearOverride}
-        />
+      <div
+        className={`body${structure === 'multilingual' ? '' : ' body--scroll'}`}
+        data-tour="typography"
+        style={structure === 'multilingual' ? { overflow: 'hidden' } : undefined}
+      >
+        {structure === 'multilingual' && languages.length > 0 && (
+          <>
+            <LanguageTypography
+              languages={languages as any}
+              families={figmaFamilies}
+              fontIndex={figmaFonts}
+              edits={langEdits}
+              onEdit={(id, patch) => onLangEdit && onLangEdit(id, patch)}
+              onResetLanguage={(id) => onResetLanguage && onResetLanguage(id)}
+              typeScaleButton={typeScaleButton}
+            />
+          </>
+        )}
 
-        <div className="section-divider" />
+        {structure === 'legacy' && (
+          <>
+            <LegacyStructurePill onShowSteps={() => setShowUpdateSteps(v => !v)} />
+            {showUpdateSteps && (
+              <div className="section" style={{ fontSize: 11 }}>
+                <ol style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+                  <li>Duplicate the latest UX4G Design System from the Figma Community.</li>
+                  <li>Publish your duplicate as a library.</li>
+                  <li>In this file, swap your current library to the new one (Libraries &rarr; Swap library).</li>
+                  <li>Keep the old library attached until the swap finishes, then detach it.</li>
+                  <li>Re-open Theme Craft — the Language options will appear.</li>
+                </ol>
+              </div>
+            )}
+            <div className="section-divider" />
+          </>
+        )}
 
-        <FontBlock
-          title="Display Font"
-          caption="Large display sizes only · hero headings & banners"
-          tooltip="The display font is reserved for large display sizes: hero headings and banners. It's mapped to the Font Family / Display variable and only applies at Display scale."
-          isDefault={displayIsDefault}
-          resetRef={resetDisplayRef}
-          confirmOpen={confirmReset === 'display'}
-          onToggleReset={() => setConfirmReset(c => c === 'display' ? null : 'display')}
-          onCancelReset={() => setConfirmReset(null)}
-          onConfirmReset={resetDisplayFont}
-          fonts={displayFonts}
-          valueIdx={displayFontIdx}
-          onChangeFont={setDisplayFontIdx}
-          font={displayFont}
-          defaultFont={displayFonts[defaultDisplay]}
-          tokens={DISPLAY_TOKENS}
-          weightOverrides={weightOverrides}
-          onSetOverride={setOverride}
-          onClearOverride={clearOverride}
-          note={!typoChanged.display && typoChanged.ui ? (
-            <div className="typo-note">
-              <Icon name="info" size={12} weight={500} filled />
-              <span>Display unchanged, it won't be written on Apply</span>
-            </div>
-          ) : null}
-        />
+        {structure !== 'multilingual' && (
+          <>
+          <FontBlock
+            tour
+            forceReveal={tourRevealDefaultFont}
+            title="Default Font"
+            caption="The system's working text · Heading, Title, Body & Label"
+            tooltip="The default font drives every working text style: Heading, Title, Body and Label. It's mapped to the Font Family / Primary variable and used across the system UI."
+            isDefault={uiIsDefault}
+            resetRef={resetUiRef}
+            confirmOpen={confirmReset === 'ui'}
+            onToggleReset={() => setConfirmReset(c => c === 'ui' ? null : 'ui')}
+            onCancelReset={() => setConfirmReset(null)}
+            onConfirmReset={resetUiFont}
+            fonts={fonts}
+            valueIdx={uiFontIdx}
+            onChangeFont={setUiFontIdx}
+            font={uiFont}
+            defaultFont={fonts[defaultUi]}
+            tokens={UI_TOKENS}
+            weightOverrides={weightOverrides}
+            onSetOverride={setOverride}
+            onClearOverride={clearOverride}
+          />
+
+          <div className="section-divider" />
+
+          <FontBlock
+            title="Display Font"
+            caption="Large display sizes only · hero headings & banners"
+            tooltip="The display font is reserved for large display sizes: hero headings and banners. It's mapped to the Font Family / Display variable and only applies at Display scale."
+            isDefault={displayIsDefault}
+            resetRef={resetDisplayRef}
+            confirmOpen={confirmReset === 'display'}
+            onToggleReset={() => setConfirmReset(c => c === 'display' ? null : 'display')}
+            onCancelReset={() => setConfirmReset(null)}
+            onConfirmReset={resetDisplayFont}
+            fonts={displayFonts}
+            valueIdx={displayFontIdx}
+            onChangeFont={setDisplayFontIdx}
+            font={displayFont}
+            defaultFont={displayFonts[defaultDisplay]}
+            tokens={DISPLAY_TOKENS}
+            weightOverrides={weightOverrides}
+            onSetOverride={setOverride}
+            onClearOverride={clearOverride}
+            note={!typoChanged.display && typoChanged.ui ? (
+              <div className="typo-note">
+                <Icon name="info" size={12} weight={500} filled />
+                <span>Display unchanged, it won't be written on Apply</span>
+              </div>
+            ) : null}
+          />
+          </>
+        )}
       </div>
 
       <div className="footer" data-tour="apply">
