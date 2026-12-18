@@ -466,7 +466,7 @@ function FontBlock(p: FontBlockProps) {
                     <td className="wt-mapped-foot" colSpan={p.tokens.length}>
                       <div className="wt-foot-row">
                         <button type="button" className={`wt-font-trigger${fontChanged ? ' is-changed' : ''}`} onClick={() => setSheetOpen(true)} title="Choose a font to map to">
-                          <span className="wt-font-trigger-name">{p.font.name}</span>
+                          <span className="wt-font-trigger-name" title={p.font.name}>{p.font.name}</span>
                           {fontChanged && <span className="wt-band-tag">(Mapped)</span>}
                           <Icon name="expand_more" size={16} weight={600} className="wt-band-chev" />
                         </button>

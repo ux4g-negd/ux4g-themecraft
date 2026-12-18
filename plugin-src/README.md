@@ -27,7 +27,7 @@ Functional prototype of the plugin running in the browser. The 420×680 plugin w
 ## Setup
 
 ```bash
-cd theme-craft-demo
+cd plugin-src
 npm install
 npm run dev
 ```
@@ -39,7 +39,7 @@ Open http://localhost:5173 — Vite auto-opens it.
 Drop your background image at `public/background.png`. The CSS expects this exact path:
 
 ```
-theme-craft-demo/
+plugin-src/
 └── public/
     └── background.png   ← your file goes here
 ```

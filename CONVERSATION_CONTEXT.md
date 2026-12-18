@@ -13,7 +13,7 @@ architecture that 2.0 removed** — it is kept because the reasoning still matte
 A Figma plugin that lets a team take India's **UX4G 3.0** government design system and re-skin it to
 their own brand — colours and typography — writing the result into the file's Figma variables and text
 styles. It generates accessible (WCAG-AA) colour ramps automatically and applies everything in one
-reviewed step. Built as a React/Vite/TS app (`theme-craft-demo/`) compiled to `dist/` for Figma.
+reviewed step. Built as a React/Vite/TS app (`plugin-src/`) compiled to `dist/` for Figma.
 
 ---
 

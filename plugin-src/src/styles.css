@@ -1867,12 +1867,12 @@ button.ramp-bar:focus-visible { outline: 2px solid var(--border-focus); outline-
 .wt-card-mapped .weight-pill.is-override { border-color: rgb(var(--secondary-rgb)); }
 
 .wt-mapped-foot { padding: 3px 8px 8px; }
-.wt-foot-row { position: relative; display: flex; align-items: center; justify-content: flex-start; min-height: 30px; }
+.wt-foot-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 4px 8px; min-height: 30px; }
 .wt-card-dismiss {
-  position: absolute;
-  right: 2px;
-  top: 50%;
-  transform: translateY(-50%);
+  /* In the row's flow, not floated over it: a long font name shrinks instead of running under it */
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -1888,10 +1888,9 @@ button.ramp-bar:focus-visible { outline: 2px solid var(--border-focus); outline-
 }
 .wt-card-dismiss:hover { background: rgba(0, 0, 0, 0.07); color: var(--text-primary); }
 .wt-card-reset {
-  position: absolute;
-  right: 2px;
-  top: 50%;
-  transform: translateY(-50%);
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 4px 8px;
   font-size: 12px;
   font-weight: 600;
@@ -1906,6 +1905,8 @@ button.ramp-bar:focus-visible { outline: 2px solid var(--border-focus); outline-
 .wt-font-trigger {
   display: inline-flex;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
   gap: 5px;
   padding: 6px 12px;
   background: var(--bg-default);
@@ -1917,7 +1918,8 @@ button.ramp-bar:focus-visible { outline: 2px solid var(--border-focus); outline-
 }
 .wt-font-trigger.is-changed { border-color: rgb(var(--secondary-rgb)); }
 .wt-font-trigger:hover { background: var(--bg-subtle); }
-.wt-font-trigger-name { font-size: 15px; font-weight: 600; }
+.wt-font-trigger-name { font-size: 15px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-font-trigger .wt-band-tag, .wt-font-trigger .wt-band-chev { flex-shrink: 0; white-space: nowrap; }
 
 /* Swap spacer — one affordance per column, aligned to the weights above & below */
 .wt-swap-row {

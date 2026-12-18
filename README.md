@@ -73,7 +73,7 @@ After this step, you should have a folder containing:
 ux4g-themecraft/
 ├── manifest.json
 ├── dist/                    (the built plugin, already committed)
-├── theme-craft-demo/        (the React UI source code)
+├── plugin-src/              (the source code: plugin window and Figma-side logic)
 ├── PROJECT_HANDOVER.md      (how the plugin works internally)
 └── README.md                (this file)
 ```
@@ -86,13 +86,13 @@ This downloads all the libraries the plugin needs (React, Vite, etc.) into a `no
 
 Windows (PowerShell):
 ```powershell
-cd "C:\dev\ux4g-themecraft\theme-craft-demo"
+cd "C:\dev\ux4g-themecraft\plugin-src"
 npm install
 ```
 
 macOS (Terminal):
 ```bash
-cd ~/Developer/ux4g-themecraft/theme-craft-demo
+cd ~/Developer/ux4g-themecraft/plugin-src
 npm install
 ```
 
@@ -100,7 +100,7 @@ npm install
 
 This takes 1–2 minutes. You'll see a lot of progress output ending with something like *"added 250 packages"*. Some warnings about *deprecated* or *moderate severity vulnerabilities* are normal — ignore them.
 
-**Verify.** A new folder `node_modules/` should now exist inside `theme-craft-demo/`.
+**Verify.** A new folder `node_modules/` should now exist inside `plugin-src/`.
 
 ---
 
@@ -136,7 +136,7 @@ code.js     ← ~24 KB
 ui.html     ← ~430 KB
 ```
 
-If you don't see both files, re-run `npm run build:plugin` from inside `theme-craft-demo/`.
+If you don't see both files, re-run `npm run build:plugin` from inside `plugin-src/`.
 
 ---
 
@@ -173,7 +173,7 @@ You only need to redo Steps 5–7 (build + re-import isn't needed — Figma re-r
 
 ```powershell
 # Windows
-cd "C:\dev\ux4g-themecraft\theme-craft-demo"
+cd "C:\dev\ux4g-themecraft\plugin-src"
 git pull
 npm install          # only if package.json changed
 npm run build:plugin
@@ -181,7 +181,7 @@ npm run build:plugin
 
 ```bash
 # macOS
-cd ~/Developer/ux4g-themecraft/theme-craft-demo
+cd ~/Developer/ux4g-themecraft/plugin-src
 git pull
 npm install          # only if package.json changed
 npm run build:plugin
@@ -192,8 +192,8 @@ Then in Figma: **Plugins → Development → Reset & restart UX4G Theme Craft**.
 **Working on the UI itself** (developers only):
 
 ```bash
-# Windows: cd "C:\dev\ux4g-themecraft\theme-craft-demo"
-# macOS:   cd ~/Developer/ux4g-themecraft/theme-craft-demo
+# Windows: cd "C:\dev\ux4g-themecraft\plugin-src"
+# macOS:   cd ~/Developer/ux4g-themecraft/plugin-src
 npm run dev
 ```
 
@@ -215,7 +215,7 @@ Open **http://localhost:5173** in your browser. The UI hot-reloads on every save
 | Plugin window opens but is blank | UI build is broken | Re-run `npm run build:plugin` — look at the output for red error lines |
 | `npm run build:plugin` errors with `Cannot find module` | Dependencies weren't installed | Run `npm install` first |
 
-If something else goes wrong: open a terminal in `theme-craft-demo/`, run the failing command, and copy the *exact* error message to whoever set up the repo.
+If something else goes wrong: open a terminal in `plugin-src/`, run the failing command, and copy the *exact* error message to whoever set up the repo.
 
 ---
 
@@ -227,7 +227,7 @@ ux4g-themecraft/                   ← project root, contains manifest
 ├── dist/                          ← created by `npm run build:plugin`
 │   ├── code.js                    ← Figma sandbox code (runs in Figma's QuickJS VM)
 │   └── ui.html                    ← React UI, all JS+CSS inlined into one file
-└── theme-craft-demo/              ← source code
+└── plugin-src/                    ← source code
     ├── src/                       ← React components, styles, library code
     │   └── plugin/code.ts         ← Figma sandbox source
     ├── package.json
@@ -235,7 +235,7 @@ ux4g-themecraft/                   ← project root, contains manifest
     └── node_modules/              ← installed by `npm install`
 ```
 
-`dist/` is regenerated on every build — never edit those files directly, always edit the source under `theme-craft-demo/src/`.
+`dist/` is regenerated on every build — never edit those files directly, always edit the source under `plugin-src/src/`.
 
 ---
 

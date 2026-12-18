@@ -30,7 +30,7 @@ variable editing.
 - **Apply:** one click writes everything to the file's variables, after a before→after review.
 
 The plugin window is **420×686**. It is built from a **React + Vite + TypeScript** app in
-`theme-craft-demo/`.
+`plugin-src/`.
 
 ---
 
@@ -48,7 +48,7 @@ ux4g-themecraft/                    <- PROJECT ROOT
 ├── PROJECT_HANDOVER.md             <- this file
 ├── CONVERSATION_CONTEXT.md         <- why things are the way they are
 ├── UX4G_Plugin_Specification_v1.1.{md,docx}, UX4G Logo.png
-└── theme-craft-demo/               <- THE ACTUAL APP
+└── plugin-src/                     <- THE ACTUAL APP (was theme-craft-demo/)
     ├── vite.config.ts              <- build config; writes the inlined app to ../dist/ui.html
     ├── package.json                <- scripts: build:plugin, build:local, dev
     ├── public/                     <- plugin store assets (cover / icon / logo, PNG + SVG)
@@ -89,7 +89,7 @@ They are safe to delete.
 
 ## 3. Build
 
-From **`theme-craft-demo/`**:
+From **`plugin-src/`**:
 
 ```bash
 npm install          # first time only
