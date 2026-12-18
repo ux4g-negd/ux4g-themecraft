@@ -10,8 +10,5 @@
   "networkAccess": {
     "allowedDomains": ["https://fonts.googleapis.com", "https://fonts.gstatic.com"],
     "reasoning": "Loads the preview typefaces (Noto Sans family and other UI fonts) and the Material Symbols icon font. The plugin's screen is bundled inside the plugin. No file content, selection, or personal data is sent anywhere."
-  },
-  "relaunchButtons": [
-    { "command": "open", "name": "Edit theme", "multipleSelection": false }
-  ]
+  }
 }
