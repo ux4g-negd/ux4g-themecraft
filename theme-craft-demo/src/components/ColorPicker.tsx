@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { HexAlphaColorPicker } from 'react-colorful';
 import { Icon } from './Icon';
 import { Button } from './Button';
+import { inFigma, postToPlugin, onPluginMessage } from '../lib/bridge';
+import { parseHexPaste } from '../lib/ramp';
 
 type Mode = 'Hex' | 'RGB' | 'HSL';
 
@@ -66,6 +68,10 @@ export function ColorPicker({ anchorRef, color, onChange, onPreview, onClose }: 
   const [hexText, setHexText] = useState(color.replace('#', '').toUpperCase());
   const popRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  // Picking from the canvas: waiting for the sandbox, and what it said.
+  const [picking, setPicking] = useState(false);
+  const [pickNote, setPickNote] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const pickTimer = useRef<number | undefined>(undefined);
 
   // Sync draft with external color changes (when picker is opened fresh)
   useEffect(() => { setDraft(color); }, [color]);
@@ -145,10 +151,43 @@ export function ColorPicker({ anchorRef, color, onChange, onPreview, onClose }: 
   const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
   const colorWithAlpha = draft + Math.round((alphaPct / 100) * 255).toString(16).padStart(2, '0');
 
-  // The Web EyeDropper picks any pixel on screen. It needs a secure context, which
-  // the browser demo (localhost) is and Figma's plugin frame isn't, so the button
-  // only shows where the browser offers it.
-  async function pickWithEyeDropper() {
+  // Figma's plugin frame has no screen eyedropper (the Web EyeDropper API needs a secure
+  // context, which the frame isn't). So inside Figma the button takes the colour of the
+  // layer selected on the canvas instead. The browser demo keeps the native eyedropper.
+  const inPlugin = inFigma();
+  const canPick = inPlugin || !!window.EyeDropper;
+
+  useEffect(() => {
+    if (!inPlugin) return;
+    const off = onPluginMessage((m) => {
+      if (m.type !== 'selection-color') return;
+      window.clearTimeout(pickTimer.current);
+      setPicking(false);
+      if (typeof m.hex === 'string') {
+        setDraftLive(m.hex.toUpperCase());
+        setAlphaPct(Math.round((typeof m.alpha === 'number' ? m.alpha : 1) * 100));
+        setPickNote({ kind: 'ok', text: 'Picked from \u201c' + m.layer + '\u201d' });
+      } else {
+        setPickNote({ kind: 'error', text: m.error || 'Could not pick a colour.' });
+      }
+    });
+    return () => { off(); window.clearTimeout(pickTimer.current); };
+    // setDraftLive only reads stable setters and onPreview, which the parent keeps for the picker's life.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inPlugin]);
+
+  async function pick() {
+    setPickNote(null);
+    if (inPlugin) {
+      setPicking(true);
+      postToPlugin({ type: 'pick-selection-color' });
+      window.clearTimeout(pickTimer.current);
+      pickTimer.current = window.setTimeout(() => {
+        setPicking(false);
+        setPickNote({ kind: 'error', text: 'Figma did not answer. Try again.' });
+      }, 4000);
+      return;
+    }
     if (!window.EyeDropper) return;
     try {
       const ed = new window.EyeDropper();
@@ -156,6 +195,10 @@ export function ColorPicker({ anchorRef, color, onChange, onPreview, onClose }: 
       setDraftLive(res.sRGBHex.toUpperCase());
     } catch { /* user cancelled */ }
   }
+
+  const pickTitle = inPlugin
+    ? 'Pick from selection \u00b7 use the colour of the layer selected on the canvas'
+    : 'Eyedropper \u00b7 sample any colour on screen';
 
   return createPortal(
     <div
@@ -177,12 +220,15 @@ export function ColorPicker({ anchorRef, color, onChange, onPreview, onClose }: 
       </div>
 
       <div className="cp-footer">
-        {window.EyeDropper && (
+        <div className="cp-mode-row">
+        {canPick && (
           <button
             type="button"
             className="cp-eyedropper"
-            onClick={pickWithEyeDropper}
-            title="Eyedropper · sample any colour on screen"
+            onClick={pick}
+            disabled={picking}
+            title={pickTitle}
+            aria-label={inPlugin ? 'Pick colour from selected layer' : 'Eyedropper'}
           >
             <Icon name="colorize" size={16} weight={500} />
           </button>
@@ -200,6 +246,11 @@ export function ColorPicker({ anchorRef, color, onChange, onPreview, onClose }: 
             >{m}</button>
           ))}
         </div>
+        </div>
+
+        {pickNote && (
+          <div className={`cp-pick-note ${pickNote.kind}`} role="status">{pickNote.text}</div>
+        )}
 
         <div className="cp-inputs">
           {mode === 'Hex' && (
@@ -208,7 +259,17 @@ export function ColorPicker({ anchorRef, color, onChange, onPreview, onClose }: 
                 <input
                   type="text"
                   value={hexText}
-                  maxLength={6}
+                  spellCheck={false}
+                  // No maxLength: it would cut a pasted "#512EB7" to "#512EB" before the "#" is
+                  // stripped. onChange keeps the field to six hex digits instead.
+                  onPaste={(e) => {
+                    const p = parseHexPaste(e.clipboardData.getData('text'));
+                    if (!p) return;
+                    e.preventDefault();
+                    setDraftLive(p.hex);
+                    setHexText(p.hex.slice(1));
+                    if (p.alpha !== null) setAlphaPct(Math.round(p.alpha * 100));
+                  }}
                   onChange={(e) => {
                     const v = e.target.value.replace(/[^0-9a-fA-F]/g, '').slice(0, 6).toUpperCase();
                     setHexText(v);

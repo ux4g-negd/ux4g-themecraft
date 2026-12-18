@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   generateSecondaryFromPrimary, generateTertiaryFromPrimary, rampFromDbimSteps,
   suggestAccentPairs, MOODS_ORDER, MOOD_REASONS,
-  isValidHex, normalizeHex, STOPS, type Ramp, type Mood, type AccentPair
+  isValidHex, normalizeHex, parseHexPaste, STOPS, type Ramp, type Mood, type AccentPair
 } from '../lib/ramp';
 import { contrastRatio } from '../lib/wcag';
 import { SwatchCard, copyText } from './SwatchCard';
@@ -409,6 +409,14 @@ function PaletteSection({
             style={liveHex ? pillStyle(liveHex) : undefined}
             value={previewHex ?? draft}
             onChange={(e) => commit(e.target.value)}
+            // Pasted text can carry spaces, a line break or the short #RGB form; maxLength would
+            // cut those before they are cleaned up, so read the paste here.
+            onPaste={(e) => {
+              const p = parseHexPaste(e.clipboardData.getData('text'));
+              if (!p) return;
+              e.preventDefault();
+              commit(p.hex);
+            }}
             placeholder={optional ? 'Optional' : '#000000'}
             spellCheck={false}
             maxLength={7}

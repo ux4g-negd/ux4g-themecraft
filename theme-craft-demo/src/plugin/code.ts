@@ -273,8 +273,8 @@ async function readState() {
     };
   }
 
-  // Back-compat for Theme Craft 2.0's UI, which reads fonts.uiFamily / fonts.displayFamily.
-  // A 3.0 sandbox can be live before a user's cached 2.0 UI is; without this it would
+  // Back-compat for the earlier hosted build's UI, which reads fonts.uiFamily / fonts.displayFamily.
+  // A 2.0 sandbox can be live before a user's cached hosted UI is; without this it would
   // show the defaults instead of the file's real fonts.
   const defLang = (out.languages || []).filter((l: any) => l.isDefault)[0]
     || (out.languages || [])[0] || null;
@@ -465,8 +465,8 @@ type TypoPayload = {
 };
 
 async function applyTypography(raw: TypoPayload & { ui?: any; display?: any }) {
-  // Back-compat: Theme Craft 2.0's UI posted the legacy pair unwrapped, as
-  // { ui, display }. A 3.0 sandbox can be live before a user's cached 2.0 UI is,
+  // Back-compat: the earlier hosted build's UI posted the legacy pair unwrapped, as
+  // { ui, display }. A 2.0 sandbox can be live before a user's cached hosted UI is,
   // so accept that older shape rather than failing the apply.
   const p: TypoPayload = (!raw.entries && !raw.legacy && raw.ui)
     ? { legacy: { ui: raw.ui, display: raw.display } }
@@ -558,6 +558,52 @@ async function applyTypography(raw: TypoPayload & { ui?: any; display?: any }) {
   return { structure, languages: [], writes };
 }
 
+/* ---------- pick colour from selection ---------- */
+
+// Stands in for the screen eyedropper, which Figma's plugin frame doesn't offer: the colour
+// comes from the layer the user has selected on the canvas. A fill bound to a variable
+// already carries its resolved value, so the paint's colour is the one on screen.
+type Picked = { hex: string; alpha: number; layer: string } | { error: string };
+
+function topSolid(paints: ReadonlyArray<Paint> | PluginAPI['mixed'] | undefined): SolidPaint | null {
+  if (!paints || paints === figma.mixed) return null;
+  const list = paints as ReadonlyArray<Paint>;
+  // The last paint in the list is the one drawn on top.
+  for (let i = list.length - 1; i >= 0; i--) {
+    const p = list[i];
+    if (p.type === 'SOLID' && p.visible !== false) return p;
+  }
+  return null;
+}
+
+function solidOf(node: SceneNode): SolidPaint | null {
+  if ('fills' in node) {
+    if (node.fills === figma.mixed && node.type === 'TEXT') {
+      const seg = node.getStyledTextSegments(['fills'])[0];
+      const p = seg && topSolid(seg.fills);
+      if (p) return p;
+    }
+    const p = topSolid(node.fills as ReadonlyArray<Paint> | PluginAPI['mixed']);
+    if (p) return p;
+  }
+  if ('strokes' in node) return topSolid(node.strokes);
+  return null;
+}
+
+function pickSelectionColor(): Picked {
+  const sel = figma.currentPage.selection;
+  if (!sel.length) return { error: 'Select a layer on the canvas first, then pick again.' };
+  const node = sel[0];
+  let found: SceneNode | null = solidOf(node) ? node : null;
+  // A group or frame without a fill of its own: use the first layer inside that has one.
+  if (!found && 'findOne' in node) found = node.findOne(n => n.visible && !!solidOf(n));
+  const paint = found && solidOf(found);
+  if (!found || !paint) {
+    return { error: 'The selected layer has no solid fill. Gradients and images can\u2019t be picked.' };
+  }
+  return { hex: rgbToHex(paint.color), alpha: paint.opacity ?? 1, layer: found.name };
+}
+
 /* ---------- message routing ---------- */
 
 figma.ui.onmessage = async (msg: { type: string; payload?: any }) => {
@@ -605,6 +651,14 @@ figma.ui.onmessage = async (msg: { type: string; payload?: any }) => {
         figma.notify('Could not apply typography: ' + (e as Error).message, { error: true });
         figma.ui.postMessage({ type: 'apply-error', kind: 'typography', message: (e as Error).message });
       }
+      return;
+    }
+
+    case 'pick-selection-color': {
+      let r: Picked;
+      try { r = pickSelectionColor(); }
+      catch (e) { r = { error: 'Could not read the selected layer\u2019s colour.' }; }
+      figma.ui.postMessage({ type: 'selection-color', ...r });
       return;
     }
 

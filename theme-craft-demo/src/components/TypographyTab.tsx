@@ -11,6 +11,8 @@ import { ResetConfirmPopover } from './ColorsTab';
 import { TypeScalePreviewContent } from './Previews';
 import LanguageTypography, { LegacyStructurePill } from './LanguageTypography';
 import type { SidePreviewType } from '../App';
+import type { WeightDetail } from './ApplySummary';
+import type { LanguageEdit } from './LanguageTypography';
 
 type UiWeightToken = 'Regular' | 'Medium' | 'SemiBold' | 'Bold';
 type DisplayWeightToken = 'DisplaySemiBold' | 'DisplayBold';
@@ -47,6 +49,7 @@ type Props = {
   onToast: (t: { kind: 'success' | 'error'; text: string }) => void;
   onOpenApply: () => void;                      // opens the unified App-level dialog
   onPayloadChange: (payload: unknown) => void;  // reports the current typography payload up to App
+  onWeightChanges?: (changes: { ui: WeightDetail[]; display: WeightDetail[] }) => void; // weights that differ from the file
   tourRevealDefaultFont?: boolean;              // tour: force the Default-font editor open
   fonts: FontEntry[];
   displayFonts: FontEntry[];
@@ -59,8 +62,8 @@ type Props = {
   structure?: 'multilingual' | 'legacy' | 'none';
   languages?: any[];
   legacyState?: any;
-  langEdits?: Record<string, { primary?: string; display?: string }>;
-  onLangEdit?: (modeId: string, patch: { primary?: string; display?: string }) => void;
+  langEdits?: Record<string, LanguageEdit>;
+  onLangEdit?: (modeId: string, patch: LanguageEdit) => void;
   onResetLanguage?: (modeId: string) => void;
   figmaFamilies?: string[];
   figmaFonts?: { family: string; styles: string[] }[];
@@ -116,6 +119,71 @@ export default function TypographyTab(props: Props) {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uiFontIdx, displayFontIdx, weightOverrides, uiFont, displayFont]);
+
+  // ---- The file's own weights (older-structure files) ----
+  // The weight rows used to show only the automatic pick for the font, never what the file
+  // holds, so a file whose Display SemiBold had been mapped to Medium opened showing SemiBold
+  // (and the next apply quietly reverted it). Load the file's weights into the rows instead,
+  // and measure every change against them.
+  const fileState = props.legacyState as { uiFamily?: string | null; displayFamily?: string | null;
+    weights?: Record<string, string | null> } | null | undefined;
+  const fileW = fileState?.weights ?? null;
+  const famOfEntry = (f: FontEntry) => f.figmaFamily ?? f.name;
+  const uiIsFileFont = !!fileState && famOfEntry(uiFont) === fileState.uiFamily;
+  const displayIsFileFont = !!fileState && famOfEntry(displayFont) === fileState.displayFamily;
+  // The weight token whose exact style in this font is the file's style string, if any.
+  const keyForStyle = (font: FontEntry, style: string | null | undefined): WeightKey | null =>
+    (style && availableWeights(font).find(k => exactStyle(font, k) === style)) || null;
+
+  useEffect(() => {
+    if (!fileW) return;
+    setWeightOverrides(o => {
+      const n = { ...o };
+      const load = (font: FontEntry, tokens: AnyWeightToken[], isFileFont: boolean) => {
+        if (!isFileFont) return;               // another font chosen: keep the user's own picks
+        for (const t of tokens) {
+          const k = keyForStyle(font, fileW[t]);
+          if (k && k !== resolveWeight(font, tokenToRequested(t)).style) n[t] = k; else delete n[t];
+        }
+      };
+      load(uiFont, UI_TOKENS, uiIsFileFont);
+      load(displayFont, DISPLAY_TOKENS, displayIsFileFont);
+      return n;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.legacyState, uiFont, displayFont]);
+
+  // A weight that differs from the file is a change of its own: without this, picking a
+  // different weight (with the font unchanged) left "Review & apply changes" disabled.
+  useEffect(() => {
+    if (!props.onWeightChanges) return;
+    const check = (font: FontEntry, tokens: AnyWeightToken[], isFileFont: boolean) => {
+      const rows: WeightDetail[] = [];
+      for (const t of tokens) {
+        const after = styleFor(font, t);
+        const overridden = weightOverrides[t] !== undefined;
+        let before: string;
+        let changed: boolean;
+        if (fileW) {
+          before = fileW[t] ?? '';
+          // Same font as the file: any difference is the user's doing, provided the file's
+          // style is one this font offers. Another font: the font row already covers the
+          // automatic weights, so only weights the user picked by hand are listed.
+          changed = after !== before && (overridden || (isFileFont && !!keyForStyle(font, before)));
+        } else {
+          before = exactStyle(font, resolveWeight(font, tokenToRequested(t)).style as WeightKey);
+          changed = overridden && after !== before;
+        }
+        if (changed) rows.push({ label: tokenLabel(t), before: before || '\u2014', after });
+      }
+      return rows;
+    };
+    props.onWeightChanges({
+      ui: check(uiFont, UI_TOKENS, uiIsFileFont),
+      display: check(displayFont, DISPLAY_TOKENS, displayIsFileFont),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uiFontIdx, displayFontIdx, weightOverrides, uiFont, displayFont, props.legacyState]);
 
   function resetUiFont() {
     setUiFontIdx(defaultUi);

@@ -30,6 +30,18 @@ export function normalizeHex(s: string): string {
   return t.startsWith('#') ? t.toUpperCase() : ('#' + t).toUpperCase();
 }
 
+// Reads a colour out of pasted text: "#512EB7", "512eb7", " #512EB7\n", the short "#5E7" form,
+// or "#512EB7CC" with alpha. Returns null when the text isn't a hex colour, so the caller can
+// let the paste through unchanged.
+export function parseHexPaste(text: string): { hex: string; alpha: number | null } | null {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(text.replace(/\s+/g, ''));
+  if (!m) return null;
+  let h = m[1].toUpperCase();
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  const alpha = h.length === 8 ? parseInt(h.slice(6), 16) / 255 : null;
+  return { hex: '#' + h.slice(0, 6), alpha };
+}
+
 // The "600" stop is the primary button fill, so it must reach 4.7:1 with the button's
 // text, Colors/Neutral/50 (darker than pure white): WCAG AA (4.5:1) with a margin.
 // Both checks measure the final hex, so the result always meets it.

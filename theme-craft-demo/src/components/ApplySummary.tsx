@@ -2,7 +2,13 @@ import { Icon } from './Icon';
 import { Button } from './Button';
 
 export type ColorChange = { name: string; changed: boolean; before: string; after: string };
-export type FontChange = { name: string; changed: boolean; before: string; after: string };
+// A weight tier whose style changes, listed under its font (e.g. SemiBold: Medium → Bold).
+export type WeightDetail = { label: string; before: string; after: string };
+export type FontChange = { name: string; changed: boolean; before: string; after: string; details?: WeightDetail[] };
+
+// Noto Sans ships its display cut inside the family, as "Display Medium", "Display Bold"…
+// Under a row already named Display that prefix only repeats itself, so drop it there.
+const styleLabel = (s: string) => s.replace(/^Display\s+/i, '');
 
 type Props = {
   colors: ColorChange[];   // Primary / Secondary / Tertiary (representative 500 swatch)
@@ -49,11 +55,25 @@ export function ApplySummary({ colors, anyColor, typo, anyTypo, onCancel, onConf
       <div className="apply-row-text">
         <span className="lbl">{r.name}</span>
         {r.changed ? (
-          <span className="apply-ba">
-            <span className="apply-ba-val">{r.before}</span>
-            <Icon name="arrow_forward" size={13} weight={600} />
-            <span className="apply-ba-val strong">{r.after}</span>
-          </span>
+          <>
+            {r.before !== r.after ? (
+              <span className="apply-ba">
+                <span className="apply-ba-val">{r.before}</span>
+                <Icon name="arrow_forward" size={13} weight={600} />
+                <span className="apply-ba-val strong">{r.after}</span>
+              </span>
+            ) : (
+              <span className="dtl">{r.after} · font unchanged</span>
+            )}
+            {(r.details || []).map(d => (
+              <span className="apply-ba apply-ba-weight" key={d.label}>
+                <span className="apply-ba-tier">{d.label} weight</span>
+                <span className="apply-ba-val">{styleLabel(d.before)}</span>
+                <Icon name="arrow_forward" size={13} weight={600} />
+                <span className="apply-ba-val strong">{styleLabel(d.after)}</span>
+              </span>
+            ))}
+          </>
         ) : (
           <span className="dtl skip">No change</span>
         )}

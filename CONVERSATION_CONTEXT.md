@@ -2,10 +2,10 @@
 
 _A narrative record of what was built and **why**, so anyone picking this up can reconstruct full
 context. Pairs with `PROJECT_HANDOVER.md` (the practical "how to work on it" guide)._
-_Sections 1–8 cover 2.0 (dated 2026-06-30). Sections 9–11 cover the 3.0 work (dated 2026-12-15)._
+_Sections 1–8 cover the earlier hosted build (dated 2026-06-30). Sections 9–11 cover the 2.0 work (dated 2026-12-15)._
 
 Where a decision had a trade-off, the chosen option and reasoning are noted. **Section 1 describes an
-architecture that 3.0 removed** — it is kept because the reasoning still matters, but read §9 first.
+architecture that 2.0 removed** — it is kept because the reasoning still matters, but read §9 first.
 
 ---
 
@@ -17,18 +17,18 @@ reviewed step. Built as a React/Vite/TS app (`theme-craft-demo/`) compiled to `d
 
 ---
 
-## 1. The eyedropper & the hosted-UI architecture — SUPERSEDED IN 3.0, see §9
+## 1. The eyedropper & the hosted-UI architecture — SUPERSEDED IN 2.0, see §9
 - The user wanted a true **in-plugin screen eyedropper** and explicitly rejected "open a browser
   window" workarounds: _"I dont want to be taken out from the plugin."_
 - Root cause: the Web `EyeDropper` API needs a **secure context**; a Figma plugin iframe is a
   non-secure null origin, so `window.EyeDropper` is `undefined`.
-- **2.0 decision:** serve the **entire UI from HTTPS (GitHub Pages)**. The local `dist/ui.html` was a
+- **Hosted-build decision:** serve the **entire UI from HTTPS (GitHub Pages)**. The local `dist/ui.html` was a
   stub that `location.replace`d to the hosted URL; the navigated frame became a secure context, so
   EyeDropper worked in-plugin. Runtime `?v=Date.now()` busted the Pages cache.
 - This created the **two-channel deploy model** (UI via gh-pages upload; sandbox/manifest via reimport).
 - Cross-origin fix: UI→sandbox messages must include `pluginId: '*'` (bridge.ts) or Figma drops them.
 - The Pages repo was `ux4g-themecraft-2.0`, on a personal GitHub account.
-- **3.0 removed all of this.** See §9.
+- **2.0 removed all of this.** See §9.
 
 ## 2. Colour system & accessibility (the core engineering)
 - **OKLCH ramps**; `generateRamp(hex)` produces 11 stops (50–950), perceptually even.
@@ -57,7 +57,7 @@ reviewed step. Built as a React/Vite/TS app (`theme-craft-demo/`) compiled to `d
   harmony (OKLCH), with mood presets. DBIM templates expand 5 official swatches into an 11-stop ramp
   (`rampFromDbimSteps`).
 
-## 3. UI / UX work (2.0)
+## 3. UI / UX work (hosted build)
 - **Templates:** two buttons — **DBIM templates** / **UX4G templates**. A selected DBIM palette embeds
   its 5 swatches into the 11-stop ramp by nearest lightness.
 - **Accent colours:** ungrouped; divider after Primary; inset-then-full divider between
@@ -77,14 +77,14 @@ reviewed step. Built as a React/Vite/TS app (`theme-craft-demo/`) compiled to `d
   default.
 - **Copy:** standardised on British **"colour"**; removed **all em dashes** from user-facing strings.
 
-## 4. Typography (2.0)
+## 4. Typography (hosted build)
 - `applyTypography` set Font Family/Primary, Font Weights, and re-pointed the Display type-style Font
   Family aliases. `withFontLoadRetry` wraps writes: it catches Figma's "unloaded font" error, loads the
   family named in the message, and retries.
 - **Type scale corrected** to the **official UX4G 3.0 text styles** (the old approximation had Display
   a whole step too small and invented sizes like 22/26 and 13/18).
 
-## 5. Figma Community review-compliance pass (2.0)
+## 5. Figma Community review-compliance pass (hosted build)
 - Removed the **unused `currentuser` permission** (least privilege).
 - Rewrote `networkAccess.reasoning` to accurately state the UI was hosted and that no file or personal
   data is transmitted.
@@ -92,18 +92,18 @@ reviewed step. Built as a React/Vite/TS app (`theme-craft-demo/`) compiled to `d
 - Removed two **non-working "Reset to UX4G defaults" menu commands** and the dead `figma.command`
   handling.
 - **Residual risk noted at the time:** the entire UI loaded from a remote, mutable URL, which reviewers
-  scrutinise. 3.0 eliminated this (§9).
+  scrutinise. 2.0 eliminated this (§9).
 
-## 6. Native Figma mock-up of the plugin UI (2.0)
+## 6. Native Figma mock-up of the plugin UI (hosted build)
 Both tabs built as 420×680 frames in the "Untitled" file (`OsZCdY7UxuQCd3N6AlfEVo`) for Community
 assets. Colours frame `4:2`, Typography frame `4:181`. Caveats: Display cells fell back to Noto Sans
 (Noto Sans Display not installed); icons were text glyphs.
 
-## 7. Project hygiene (2.0)
+## 7. Project hygiene (hosted build)
 Deleted the orphan `CollapsibleSection.tsx`, `.DS_Store` junk, 26 unreferenced root scratch PNGs and a
 duplicate `public/background.png`.
 
-## 8. Community publishing (where 2.0 stood)
+## 8. Community publishing (where the hosted build stood)
 - The listing is on **Version 6** — the counter includes about five private dev versions, cannot be
   reset, and is not shown prominently to the public.
 - **Listing copy delivered.** Tagline: _"Rebrand the UX4G design system to your colours and fonts,
@@ -116,11 +116,11 @@ duplicate `public/background.png`.
 
 ---
 
-# 3.0 — multilingual typography and dropping the hosted UI
+# 2.0 — multilingual typography and dropping the hosted UI
 
 ## 9. Why the hosted UI was removed
-The 2.0 architecture (§1) served the whole plugin screen from GitHub Pages so the eyedropper could
-work. Three problems with that, which 3.0 resolved by bundling the UI into `dist/ui.html`:
+The hosted build's architecture (§1) served the whole plugin screen from GitHub Pages so the eyedropper could
+work. Three problems with that, which 2.0 resolved by bundling the UI into `dist/ui.html`:
 
 1. **The host was a personal GitHub account.** Every user of a government design system's plugin
    fetched its screen from an individual's Pages site on every open, and the manifest allowlisted that
@@ -133,11 +133,13 @@ work. Three problems with that, which 3.0 resolved by bundling the UI into `dist
 
 **The cost, accepted knowingly:** `window.EyeDropper` is undefined in a bundled plugin frame, so the
 eyedropper button no longer renders. `ColorPicker.tsx` guards on the API's presence, so it degrades
-quietly rather than erroring. Hex / RGB / HSL entry is unaffected. Bringing the eyedropper back means
+quietly rather than erroring. Hex / RGB / HSL entry is unaffected. (Later replaced in-plugin by a
+"pick from selection" button that samples the selected layer's fill; see PROJECT_HANDOVER §4.)
+Bringing the screen eyedropper back means
 bringing hosting back, and it should then be on an org-owned domain.
 
 **Deliberate back-compat.** Because a sandbox update can reach a file before a user's cached UI does,
-`code.ts` keeps two allowances for 2.0 clients: `applyTypography` accepts the old unwrapped
+`code.ts` keeps two allowances for hosted-build clients: `applyTypography` accepts the old unwrapped
 `{ ui, display }` payload, and `readState` still emits `fonts.uiFamily` / `fonts.displayFamily`.
 
 ## 10. Multilingual typography
@@ -153,7 +155,7 @@ structure, and files still on the old `Base` one.
   just `['English']`; everything else in the collection is Indic. One card per language, each with its
   own source → target font mapping and its four weight rows, which stay hidden until a target font is
   chosen.
-- **Fonts are recommended, never forced.** Earlier builds hardcoded Noto Sans. 3.0 reads the installed
+- **Fonts are recommended, never forced.** Earlier builds hardcoded Noto Sans. 2.0 reads the installed
   families and filters them per script, with **Noto Sans always offered as a deliberate exception**:
   script-specific families carry their own line-height metrics, which makes text sit high inside
   components even when technically centred, while Noto Sans carries the glyphs and keeps the Latin
@@ -187,7 +189,7 @@ This is why Theme Craft detects structure instead of assuming it: plenty of real
 ---
 
 ## 12. Open threads
-1. **Push 3.0 to `ux4g-negd/ux4g-themecraft`**, then submit the new version to Figma Community.
+1. **Push 2.0 to `ux4g-negd/ux4g-themecraft`**, then submit the new version to Figma Community.
 2. **Confirm the eyedropper trade-off** with the team (§9). If it must return, hosting returns with it,
    on an org-owned domain.
 3. **Community assets** still need producing from the brief in §8, and the listing copy should mention

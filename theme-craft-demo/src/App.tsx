@@ -5,11 +5,11 @@ import { generateRamp, isValidHex, normalizeHex, type Ramp } from './lib/ramp';
 import { inFigma, postToPlugin, onPluginMessage } from './lib/bridge';
 import ColorsTab from './components/ColorsTab';
 import TypographyTab from './components/TypographyTab';
-import { recommendedFonts } from './components/LanguageTypography';
+import { recommendedFonts, effectiveWeight, weightEditsOf, type LanguageEdit } from './components/LanguageTypography';
 import { Icon } from './components/Icon';
 import { Button } from './components/Button';
 import { SemanticPreviewContent, ComponentPreviewContent, TypeScalePreviewContent } from './components/Previews';
-import { ApplySummary } from './components/ApplySummary';
+import { ApplySummary, type FontChange, type WeightDetail } from './components/ApplySummary';
 import { Tour, type TourStep } from './components/Tour';
 import { ColorInfo } from './components/ColorInfo';
 
@@ -29,7 +29,7 @@ function markTourSeen() {
 // Guided walkthrough — each step spotlights a real element (by its data-tour
 // attribute) and switches to the tab that element lives on.
 const TOUR_STEPS: TourStep[] = [
-  { target: null, tab: 'colors', title: 'Theme Craft 3.0',
+  { target: null, tab: 'colors', title: 'Theme Craft 2.0',
     body: "Customise UX4G design system's colours and type styles so they match your own brand or style guide, then apply them straight into the file's Figma variables." },
   { target: 'tabs', tab: 'colors', title: 'Two tabs to work in',
     body: <>Everything lives under <strong>Colours</strong> and <strong>Typography</strong>. Switch between them here at any time.</> },
@@ -137,7 +137,7 @@ export default function App() {
   const [languages, setLanguages] = useState<any[]>([]);
   const [legacyState, setLegacyState] = useState<any>(null);
   // Per-language edits, keyed by mode id. Only changed languages are written on Apply.
-  const [langEdits, setLangEdits] = useState<Record<string, { primary?: string; display?: string }>>({});
+  const [langEdits, setLangEdits] = useState<Record<string, LanguageEdit>>({});
   // Apply progress: the sandbox writes can take a few seconds (font loading), so block + show a spinner.
   const [applying, setApplying] = useState(false);
   // Unified "Review & apply" dialog (covers colours + typography).
@@ -145,6 +145,8 @@ export default function App() {
   // Latest typography payload, reported up from TypographyTab (which owns weight
   // overrides). Held here so we can apply typography even from the Colours tab.
   const typoPayloadRef = useRef<unknown>(null);
+  // Older-structure files: weights the user remapped that differ from the file (one review row each).
+  const [legacyWeightChanges, setLegacyWeightChanges] = useState<{ ui: WeightDetail[]; display: WeightDetail[] }>({ ui: [], display: [] });
   // Which applies are still in-flight (each gets its own apply-done from the sandbox).
   const pendingApply = useRef<{ colors?: any; ramps?: any; typography?: any }>({});
   // The file now holds the ramps just written, so show those instead of the ones read on open.
@@ -207,7 +209,8 @@ export default function App() {
         const pend = pendingApply.current;
         if (m.kind === 'typography') {
           if (pend.typography && pend.typography.langEdits) { setLangEdits({}); postToPlugin({ type: 'refresh' }); }
-          else if (pend.typography) setLoadedFonts(pend.typography);
+          // Re-read the file so its new weights become the baseline and the change clears.
+          else if (pend.typography) { setLoadedFonts(pend.typography); postToPlugin({ type: 'refresh' }); }
           delete pend.typography;
         }
         else { if (pend.colors) { setLoadedColors(pend.colors); keepAppliedRamps(pend.ramps); } delete pend.colors; delete pend.ramps; }
@@ -258,7 +261,7 @@ export default function App() {
     setFontsHydrated(true);
   }, [figmaFonts, stateReceived, loadedFamilies, uiFonts, displayFonts, fontsHydrated, canonUiIdx, canonDisplayIdx]);
 
-  const onLangEdit = useCallback((modeId: string, patch: { primary?: string; display?: string }) => {
+  const onLangEdit = useCallback((modeId: string, patch: LanguageEdit) => {
     setLangEdits(prev => ({ ...prev, [modeId]: { ...(prev[modeId] || {}), ...patch } }));
   }, []);
   // Reset picks the UX4G recommended fonts (Noto Sans), whatever the file holds now.
@@ -280,16 +283,23 @@ export default function App() {
   // Per-language typography changes, expanded into review rows. An edit that picks
   // the family already bound is not a change, so it is dropped here and never counted,
   // listed or written.
-  const langFontChanges = (languages as any[]).reduce((rows: any[], l: any) => {
+  // A font and the weights picked for it share one row, so the review lists each
+  // font once, with its weight changes underneath.
+  const langFontChanges = (languages as any[]).reduce((rows: FontChange[], l: any) => {
     const e = langEdits[l.id];
     if (!e) return rows;
-    if (e.primary && e.primary !== l.primary) {
+    const pW = weightEditsOf(l, e, 'primary');
+    const dW = weightEditsOf(l, e, 'display');
+    const pFont = !!e.primary && e.primary !== l.primary;
+    const dFont = !!e.display && e.display !== l.display;
+    if (pFont || pW.length) {
       rows.push({ name: `${l.name} · Default font`, changed: true,
-                  before: l.primary || '—', after: e.primary });
+                  before: l.primary || '—', after: e.primary ?? l.primary ?? '—', details: pW });
     }
-    if (e.display && e.display !== l.display) {
+    if (dFont || dW.length) {
+      const display = l.display ?? l.primary ?? '—';
       rows.push({ name: `${l.name} · Display font`, changed: true,
-                  before: l.display || '—', after: e.display });
+                  before: display, after: e.display ?? display, details: dW });
     }
     return rows;
   }, []);
@@ -298,7 +308,9 @@ export default function App() {
       .filter((l: any) => {
         const e = langEdits[l.id];
         return !!e && ((!!e.primary && e.primary !== l.primary)
-                    || (!!e.display && e.display !== l.display));
+                    || (!!e.display && e.display !== l.display)
+                    || weightEditsOf(l, e, 'primary').length > 0
+                    || weightEditsOf(l, e, 'display').length > 0);
       })
       .map((l: any) => l.id)
   );
@@ -313,17 +325,19 @@ export default function App() {
 
   const typoChanged = {
     ui:      uiFontIdx !== loadedFonts.ui,
-    display: displayFontIdx !== loadedFonts.display
+    display: displayFontIdx !== loadedFonts.display,
+    weights: legacyWeightChanges.ui.length + legacyWeightChanges.display.length > 0
   };
   const anyTypoChanged = structure === 'multilingual'
     ? anyLangChanged
-    : (typoChanged.ui || typoChanged.display);
+    : (typoChanged.ui || typoChanged.display || typoChanged.weights);
   const anyChanged = anyColorsChanged || anyTypoChanged;
   const colorChangeCount = [colorsChanged.primary, colorsChanged.secondary,
                             colorsChanged.tertiary].filter(Boolean).length;
   const changeCount = colorChangeCount + (structure === 'multilingual'
     ? langFontChanges.length
-    : [typoChanged.ui, typoChanged.display].filter(Boolean).length);
+    : [typoChanged.ui || legacyWeightChanges.ui.length > 0,
+       typoChanged.display || legacyWeightChanges.display.length > 0].filter(Boolean).length);
 
   const uiFont = uiFonts[uiFontIdx] ?? uiFonts[0];
   const displayFont = displayFonts[displayFontIdx] ?? displayFonts[0];
@@ -335,8 +349,11 @@ export default function App() {
     { name: 'Tertiary',  changed: colorsChanged.tertiary,  before: loadedColors.tertiary,  after: tertiaryHex },
   ];
   const legacyFontChanges = [
-    { name: 'Default font', changed: typoChanged.ui,      before: famOf(uiFonts[loadedFonts.ui] ?? uiFonts[0]),                 after: famOf(uiFont) },
-    { name: 'Display font', changed: typoChanged.display, before: (displayFonts[loadedFonts.display] ?? displayFonts[0])?.name, after: displayFont?.name },
+    { name: 'Default font', changed: typoChanged.ui || legacyWeightChanges.ui.length > 0,
+      before: famOf(uiFonts[loadedFonts.ui] ?? uiFonts[0]), after: famOf(uiFont), details: legacyWeightChanges.ui },
+    { name: 'Display font', changed: typoChanged.display || legacyWeightChanges.display.length > 0,
+      before: (displayFonts[loadedFonts.display] ?? displayFonts[0])?.name, after: displayFont?.name,
+      details: legacyWeightChanges.display },
   ];
   const fontChanges = structure === 'multilingual'
     ? (langFontChanges.length
@@ -360,26 +377,27 @@ export default function App() {
     }
     if (anyTypoChanged) {
       if (structure === 'multilingual') {
-        // One entry per CHANGED language. Weights come from the file unless the chosen
-        // family lacks that style, in which case the sandbox's retry resolves it.
+        // One entry per CHANGED language, with the same weights its card shows: the ones
+        // picked by hand, else the file's own for an unchanged family, else the new family's.
+        const idx = figmaFonts || [];
         const entries = languages
           .filter(l => changedLangIds.has(l.id))
           .map(l => {
             const e = langEdits[l.id];
             const primary = e.primary ?? l.primary;
             const display = e.display ?? l.display ?? primary;
-            const w = l.weights || {};
+            const w = (kind: 'primary' | 'display', t: string) => effectiveWeight(l, e, kind, t, idx);
             return {
               modeId: l.id,
               primary: { family: primary, weights: {
-                Regular:  w.Regular  || 'Regular',
-                Medium:   w.Medium   || 'Medium',
-                SemiBold: w.SemiBold || 'SemiBold',
-                Bold:     w.Bold     || 'Bold',
+                Regular:  w('primary', 'Regular'),
+                Medium:   w('primary', 'Medium'),
+                SemiBold: w('primary', 'SemiBold'),
+                Bold:     w('primary', 'Bold'),
               } },
               display: { family: display, weights: {
-                SemiBold: w.DisplaySemiBold || 'SemiBold',
-                Bold:     w.DisplayBold     || 'Bold',
+                SemiBold: w('display', 'SemiBold'),
+                Bold:     w('display', 'Bold'),
               } },
             };
           });
@@ -399,7 +417,7 @@ export default function App() {
     }
   }, [anyColorsChanged, anyTypoChanged, colorsChanged.primary, colorsChanged.secondary, colorsChanged.tertiary,
       primaryRamp, secondaryRamp, tertiaryRamp, primaryHex, secondaryHex, tertiaryHex, uiFontIdx, displayFontIdx,
-      structure, languages, langEdits, showToast]);
+      structure, languages, langEdits, figmaFonts, showToast]);
 
   // Side preview metadata
   const previewMeta: Record<Exclude<SidePreviewType, null>, { title: string; subtitle: string }> = {
@@ -423,7 +441,7 @@ export default function App() {
               </defs>
             </svg>
             <span className="brand-logo-divider" />
-            <span className="brand-product">Theme Craft <span className="brand-version">3.0</span></span>
+            <span className="brand-product">Theme Craft <span className="brand-version">2.0</span></span>
           </span>
           <button
             type="button"
@@ -498,6 +516,7 @@ export default function App() {
             onToast={showToast}
             onOpenApply={() => setApplyOpen(true)}
             onPayloadChange={(p) => { typoPayloadRef.current = p; }}
+            onWeightChanges={setLegacyWeightChanges}
             tourRevealDefaultFont={tourRevealFont}
             fonts={uiFonts}
             displayFonts={displayFonts}

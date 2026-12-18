@@ -521,6 +521,41 @@
     }
     return { structure, languages: [], writes };
   }
+  function topSolid(paints) {
+    if (!paints || paints === figma.mixed) return null;
+    const list = paints;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const p = list[i];
+      if (p.type === "SOLID" && p.visible !== false) return p;
+    }
+    return null;
+  }
+  function solidOf(node) {
+    if ("fills" in node) {
+      if (node.fills === figma.mixed && node.type === "TEXT") {
+        const seg = node.getStyledTextSegments(["fills"])[0];
+        const p2 = seg && topSolid(seg.fills);
+        if (p2) return p2;
+      }
+      const p = topSolid(node.fills);
+      if (p) return p;
+    }
+    if ("strokes" in node) return topSolid(node.strokes);
+    return null;
+  }
+  function pickSelectionColor() {
+    var _a;
+    const sel = figma.currentPage.selection;
+    if (!sel.length) return { error: "Select a layer on the canvas first, then pick again." };
+    const node = sel[0];
+    let found = solidOf(node) ? node : null;
+    if (!found && "findOne" in node) found = node.findOne((n) => n.visible && !!solidOf(n));
+    const paint = found && solidOf(found);
+    if (!found || !paint) {
+      return { error: "The selected layer has no solid fill. Gradients and images can\u2019t be picked." };
+    }
+    return { hex: rgbToHex(paint.color), alpha: (_a = paint.opacity) != null ? _a : 1, layer: found.name };
+  }
   figma.ui.onmessage = async (msg) => {
     var _a, _b, _c, _d;
     switch (msg.type) {
@@ -561,6 +596,16 @@
           figma.notify("Could not apply typography: " + e.message, { error: true });
           figma.ui.postMessage({ type: "apply-error", kind: "typography", message: e.message });
         }
+        return;
+      }
+      case "pick-selection-color": {
+        let r;
+        try {
+          r = pickSelectionColor();
+        } catch (e) {
+          r = { error: "Could not read the selected layer\u2019s colour." };
+        }
+        figma.ui.postMessage(__spreadValues({ type: "selection-color" }, r));
         return;
       }
       case "open-url": {

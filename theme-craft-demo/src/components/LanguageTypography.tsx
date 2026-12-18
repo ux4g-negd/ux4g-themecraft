@@ -40,7 +40,9 @@ export function recommendedFonts(lang: LanguageRow) {
   return { primary: (rec && rec.primary) || 'Noto Sans', display: (rec && rec.display) || 'Noto Sans' };
 }
 
-export type LanguageEdit = { primary?: string; display?: string };
+// weights: styles the user picked by hand, keyed like the file's weight variables
+// (Regular, Medium, SemiBold, Bold, DisplaySemiBold, DisplayBold).
+export type LanguageEdit = { primary?: string; display?: string; weights?: Record<string, string> };
 type Scope = 'latin' | 'indic';
 type Kind = 'primary' | 'display';
 
@@ -115,7 +117,7 @@ function familiesForLanguage(language: string, script: 'latin' | 'indic', famili
 }
 
 // Which of Regular / Medium / SemiBold / Bold a family actually ships.
-function coverageOf(family: string | null, index: { family: string; styles: string[] }[]) {
+export function coverageOf(family: string | null, index: { family: string; styles: string[] }[]) {
   if (!family) return null;
   const entry = index.filter(f => f.family === family)[0];
   if (!entry) return null;
@@ -126,6 +128,52 @@ function coverageOf(family: string | null, index: { family: string; styles: stri
     SemiBold: pick(['SemiBold', 'Semi Bold', 'DemiBold', 'Demi Bold']),
     Bold:     pick(['Bold']),
   };
+}
+
+/* ---------- which weight each tier uses ---------- */
+// One rule, shared by the card, the change count, the review and the apply, so what the
+// card shows is exactly what gets written:
+//   1. a weight the user picked by hand;
+//   2. otherwise, while the family is the one the file already uses, the file's own weight;
+//   3. otherwise the new family's matching style (or its nearest one).
+export function weightKey(kind: 'primary' | 'display', token: string) {
+  return kind === 'display' ? 'Display' + token : token;
+}
+export function familiesOf(lang: LanguageRow, edit: LanguageEdit) {
+  const primary = edit.primary ?? lang.primary;
+  return {
+    primary, sourcePrimary: lang.primary,
+    // A file without a Display variable keeps its display text on the default family.
+    display: edit.display ?? lang.display ?? primary, sourceDisplay: lang.display ?? lang.primary,
+  };
+}
+export function autoWeight(lang: LanguageRow, edit: LanguageEdit, kind: 'primary' | 'display', token: string,
+                           fontIndex: { family: string; styles: string[] }[]): string {
+  const f = familiesOf(lang, edit);
+  const family = kind === 'primary' ? f.primary : f.display;
+  const source = kind === 'primary' ? f.sourcePrimary : f.sourceDisplay;
+  const fileValue = lang.weights[weightKey(kind, token)];
+  if (family === source && fileValue) return fileValue;
+  const cov: any = coverageOf(family, fontIndex) || (kind === 'primary' ? lang.coverage.primary : lang.coverage.display);
+  if (!cov) return token;
+  if (cov[token]) return cov[token];
+  const first = (['SemiBold', 'Bold', 'Medium', 'Regular'] as const).filter(k => cov[k])[0];
+  return first ? cov[first] : token;
+}
+export function effectiveWeight(lang: LanguageRow, edit: LanguageEdit, kind: 'primary' | 'display', token: string,
+                                fontIndex: { family: string; styles: string[] }[]): string {
+  return (edit.weights && edit.weights[weightKey(kind, token)]) || autoWeight(lang, edit, kind, token, fontIndex);
+}
+// Weights picked by hand that differ from the file, as review lines.
+export function weightEditsOf(lang: LanguageRow, edit: LanguageEdit, kind: 'primary' | 'display') {
+  const tokens = kind === 'primary' ? ['Regular', 'Medium', 'SemiBold', 'Bold'] : ['SemiBold', 'Bold'];
+  const out: { label: string; before: string; after: string }[] = [];
+  for (const t of tokens) {
+    const k = weightKey(kind, t);
+    const picked = edit.weights && edit.weights[k];
+    if (picked && picked !== lang.weights[k]) out.push({ label: t, before: lang.weights[k] || '\u2014', after: picked });
+  }
+  return out;
 }
 
 const TIP_DEFAULT =
@@ -407,9 +455,12 @@ function LanguageCard(props: {
   );
   const missing = cov ? WEIGHT_TOKENS.filter(t => !(cov as any)[t]) : [];
   const available = cov ? Object.keys(cov).filter(k => (cov as any)[k]) : [...WEIGHT_TOKENS];
-  const resolveWeight = (token: string) => {
-    if (cov && (cov as any)[token]) return (cov as any)[token] as string;
-    return available.length ? ((cov as any)[available[0]] as string) : 'Regular';
+  // The family's styles, plus whatever the tier uses now (the file's own value can be a
+  // style the coverage lookup doesn't list), so the select never shows blank.
+  const weightOptions = (token: string) => {
+    const opts = available.map(a => (cov as any)[a] as string).filter(Boolean);
+    const current = effectiveWeight(lang, edit, kind, token, fontIndex);
+    return opts.indexOf(current) === -1 ? [current].concat(opts) : opts;
   };
 
   return (
@@ -511,10 +562,16 @@ function LanguageCard(props: {
                   }}>{token}</div>
                   <Arrow height={ROW_H} />
                   <TargetSelect
-                    value={resolveWeight(token)}
+                    value={effectiveWeight(lang, edit, kind, token, fontIndex)}
                     placeholder="—"
-                    options={available.map(a => (cov as any)[a] as string)}
-                    onChange={() => { /* weight overrides land here */ }}
+                    options={weightOptions(token)}
+                    onChange={v => {
+                      // Picking what the tier would use anyway is no edit, so it isn't counted.
+                      const k = weightKey(kind, token);
+                      const next = { ...(edit.weights || {}) };
+                      if (v === autoWeight(lang, edit, kind, token, fontIndex)) delete next[k]; else next[k] = v;
+                      onEdit({ weights: next });
+                    }}
                     height={ROW_H}
                   />
                 </div>

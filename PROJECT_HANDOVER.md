@@ -1,11 +1,11 @@
-# UX4G Theme Craft 3.0 — Project Handover
+# UX4G Theme Craft 2.0 — Project Handover
 
 _Last updated: 2026-12-15. This is the canonical "how to work on this project" doc. For the full
 narrative of decisions and why things are the way they are, see `CONVERSATION_CONTEXT.md`._
-_(`HANDOFF.md`, dated 2026-06-12, is an older feature reference and predates 3.0. Treat this file as
+_(`HANDOFF.md`, dated 2026-06-12, is an older feature reference and predates 2.0. Treat this file as
 authoritative where the two disagree.)_
 
-> **What changed in 3.0** — two things that invalidate older notes:
+> **What changed in 2.0** — two things that invalidate older notes:
 > 1. **The UI is no longer hosted.** The GitHub Pages site and the redirect stub are gone; the whole
 >    screen is bundled inside the plugin. There is now **one** deploy channel, not two. See §4.
 > 2. **Typography is multilingual.** The plugin detects whether a file uses the new `Language`
@@ -68,7 +68,7 @@ ux4g-themecraft/                    <- PROJECT ROOT
         │   └── bridge.ts           <- postToPlugin / onPluginMessage (UI <-> sandbox)
         └── components/
             ├── ColorsTab.tsx           <- Colours tab + PaletteSection + ramp UI + template browser
-            ├── ColorPicker.tsx         <- Hex/RGB/HSL picker (+ eyedropper where available, see §4)
+            ├── ColorPicker.tsx         <- Hex/RGB/HSL picker + pick-from-selection button (see §4)
             ├── ColorInfo.tsx           <- plain-language explainer of how shades are built
             ├── SwatchCard.tsx          <- one swatch + copy-to-clipboard
             ├── TypographyTab.tsx       <- Typography tab; routes to the right structure
@@ -118,21 +118,25 @@ The entire UI is inlined into `dist/ui.html` and loaded by Figma from inside the
 Nothing is fetched from a web host. `networkAccess.allowedDomains` lists only Google Fonts, which
 load the preview typefaces and the Material Symbols icon font.
 
-**History, because older notes say otherwise.** Theme Craft 2.0 served its whole UI from GitHub Pages
+**History, because older notes say otherwise.** The earlier hosted build of Theme Craft served its whole UI from GitHub Pages
 (`akarshanchauhan.github.io`), with `dist/ui.html` as a small redirect stub. The reason was the
 in-window **eyedropper**: the Web `EyeDropper` API needs a *secure context*, and a Figma plugin iframe
 is a non-secure null origin, so hosting the UI over HTTPS was what made it available. That also forced
 a two-channel deploy (UI via a Pages upload, sandbox via a manifest reimport).
 
-**3.0 drops it.** Hosting the UI on a personal GitHub account was a liability for a government design
+**2.0 drops it.** Hosting the UI on a personal GitHub account was a liability for a government design
 system: every user fetched the plugin's screen from a remote, mutable URL on an individual's account,
 and it was also the thing Figma reviewers scrutinise most. Bundling the UI removes the remote
 dependency, the offline failure mode, and the deploy-ordering problem in one go.
 
-**The cost:** `window.EyeDropper` is undefined in a bundled plugin frame. `ColorPicker.tsx` renders
-the eyedropper button only when the API exists, so it simply does not appear — no crash, no error.
-Hex / RGB / HSL entry and the ramp previews are unaffected. If the eyedropper is ever wanted back, it
-means reintroducing a hosted UI, and that should be on an org-owned domain, not a personal account.
+**The cost:** `window.EyeDropper` is undefined in a bundled plugin frame, so the screen-wide
+eyedropper is gone. **Its replacement is "pick from selection":** the same button in the colour
+picker posts `pick-selection-color` to the sandbox, which reads the top visible solid fill of the
+selected layer (falling back to its stroke, the first styled run of mixed-fill text, or the first
+filled layer inside a group/frame) and replies with `selection-color` `{ hex, alpha, layer }` or
+`{ error }`. It needs no hosting and no new permission, but only samples colours that are in the
+file — paste a brand image onto the canvas to pick from it. The browser demo still uses the native
+eyedropper. A true screen eyedropper would mean reintroducing a hosted UI, on an org-owned domain.
 
 **One deploy channel now.** Edit source → `npm run build:plugin` → in Figma, Plugins → Development →
 Import plugin from manifest → pick the root `manifest.json` → fully close and reopen the plugin.
@@ -147,7 +151,7 @@ Publishing to Community ships whatever is in `dist/`.
 | Structure | Detected by | What the plugin themes |
 |---|---|---|
 | `multilingual` | a **`Language`** collection carrying `Font/Family/Primary` (or the older `Font/Family`) | each language mode separately |
-| `legacy` | a **`Base`** collection carrying `Font Family/Primary`, no Language fonts | the file once, as 2.0 did |
+| `legacy` | a **`Base`** collection carrying `Font Family/Primary`, no Language fonts | the file once, as the hosted build did |
 | `none` | neither | nothing — the UI explains why (usually the design system is a *linked library*, whose variables a consuming file cannot write) |
 
 Variable names it relies on:
@@ -181,8 +185,8 @@ is applied. The dropdown has a search box; a native `<select>` cannot be typed i
 tiers fall back to the nearest style the family ships. Figma exposes no glyph-coverage API, so
 coverage is computed from the installed style list, not from the glyphs themselves.
 
-**Back-compat shims in `code.ts` (do not remove casually).** A 3.0 sandbox can be live in a file while
-a user's older UI has not refreshed. Two allowances exist for that: `applyTypography` accepts 2.0's
+**Back-compat shims in `code.ts` (do not remove casually).** A 2.0 sandbox can be live in a file while
+a user's older UI has not refreshed. Two allowances exist for that: `applyTypography` accepts the hosted build's
 unwrapped `{ ui, display }` payload as well as the new `{ entries }` / `{ legacy }` shapes, and
 `readState` still emits `fonts.uiFamily` / `fonts.displayFamily` alongside the new state.
 
@@ -232,12 +236,12 @@ Colour engine (AA-anchored OKLCH ramps, templates, Suggest, picker, explainer, s
 multilingual typography with structure detection and the Latin/Indic card UI, per-script font
 filtering with the Noto Sans exception and dropdown search, weight-coverage warnings, unified
 review dialog with per-language change rows, guided Tour, self-contained UI (hosting removed),
-back-compat shims for 2.0 clients.
+back-compat shims for hosted-build clients.
 
 ### Pending
-- **Push 3.0 to this repo**, then submit the new version to Figma Community.
-- **Verify the eyedropper decision** with the team: the button is gone now that the UI is bundled
-  (§4). If it is wanted back, hosting returns, and it must not be a personal account.
+- **Push 2.0 to this repo**, then submit the new version to Figma Community.
+- **Confirm "pick from selection" is an acceptable eyedropper replacement** with the team (§4). If a
+  screen-wide eyedropper is required, hosting returns, and it must not be a personal account.
 - Community assets (icon 128×128, cover 1920×960, gallery 1920×960) and listing copy — brief and
   draft copy are in `CONVERSATION_CONTEXT.md`.
 - Optional cleanup: delete the dead `ApplySummary` / `ApplyTypoSummary` functions (§2).
@@ -249,7 +253,7 @@ back-compat shims for 2.0 clients.
 | Thing | Value |
 |---|---|
 | Plugin manifest `id` | `1650105486933800714` |
-| Plugin name | `UX4G Theme Craft 3.0` |
+| Plugin name | `UX4G Theme Craft 2.0` |
 | Source repo | `github.com/ux4g-negd/ux4g-themecraft` (this one) |
 | `ux4g-themecraft-2` | a **separate blank starter kit** for building an independent copy. Its manifest id is a placeholder and its source lives in `app/`. Not a newer version of this repo. Do not push here to there. |
 | UX4G design system file (READ-ONLY) | key `C3Kecl9nh78LLblDUn28P6` — "UX4G Design System 3.0" |

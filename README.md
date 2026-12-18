@@ -4,7 +4,7 @@ A step-by-step guide for getting the plugin running from scratch, on **Windows o
 
 Estimated time: **15 minutes** (first time), **2 minutes** (everyday rebuild).
 
-> Looking for how the plugin actually works inside, or what changed in 3.0? See **`PROJECT_HANDOVER.md`**.
+> Looking for how the plugin actually works inside, or what changed in 2.0? See **`PROJECT_HANDOVER.md`**.
 
 ---
 
