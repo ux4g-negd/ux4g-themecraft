@@ -37,6 +37,8 @@ const B_W = { Regular:'Font Weights/Regular', Medium:'Font Weights/Medium',
               SemiBold:'Font Weights/SemiBold', Bold:'Font Weights/Bold' };
 const B_W_DISP_SEMI = 'Font Weights/DisplaySemiBold';
 const B_W_DISP_BOLD = 'Font Weights/DisplayBold';
+// Older files: each Display size's font family is a Type Styles variable that aliases a Base family.
+const T_DISPLAY_FAMILY = ['L', 'M', 'S', 'XS'].map(sz => 'Display/' + sz + '/Font Family');
 
 /* ---------- script classification + UX4G recommendations ---------- */
 // Latin is the exception list; anything else in the Language collection is treated as Indic.
@@ -472,7 +474,7 @@ async function applyTypography(raw: TypoPayload & { ui?: any; display?: any }) {
     ? { legacy: { ui: raw.ui, display: raw.display } }
     : raw;
 
-  const { base, lang, byName, structure } = await detectStructure();
+  const { cols, base, lang, byName, structure } = await detectStructure();
   if (structure === 'none') throw new Error(await noStructureMessage());
 
   // Preload every family/style this apply can touch, plus what is already there.
@@ -532,8 +534,24 @@ async function applyTypography(raw: TypoPayload & { ui?: any; display?: any }) {
   if (typeof prev === 'string') add(prev, ['Regular','Medium','SemiBold','Bold']);
   await preloadFonts(combos);
 
-  // Display family variable is created only when it differs; createVariable is not idempotent,
-  // so it stays outside the retry block.
+  // Figma does not reject a weight the font lacks: it quietly renders the nearest style
+  // (Abhaya Libre asked for "Display Bold" draws Abhaya Libre Bold). So check here, and
+  // stop with a clear message rather than write a pair that silently shows something else.
+  const idx = await fontIndex();
+  const lacking = (family: string, styles: string[]) => {
+    const has = idx.get(family);
+    return has ? styles.filter(st => !has.has(st)) : [];   // not installed here: can't tell
+  };
+  const bad: string[] = [];
+  const uiMissing = lacking(lg.ui.family, Object.keys(lg.ui.weights).map(k => (lg.ui.weights as any)[k]));
+  const dispMissing = lacking(lg.display.family, [lg.display.weights.SemiBold, lg.display.weights.Bold]);
+  if (uiMissing.length) bad.push(lg.ui.family + ' has no ' + uiMissing.join(', '));
+  if (dispMissing.length) bad.push(lg.display.family + ' has no ' + dispMissing.join(', '));
+  if (bad.length) throw new Error(bad.join('; ') + '. Pick weights that font has.');
+
+  // The Display family variable is created only when the display font differs (createVariable
+  // is not idempotent, so it stays outside the retry block), and is never removed: the Display
+  // sizes link to it, and removing it would leave those links pointing at nothing.
   let famDisp = byName.get(B_FAM_DISPLAY) || null;
   const displayDiffers = lg.display.family !== lg.ui.family;
   if (displayDiffers && !famDisp) {
@@ -545,7 +563,7 @@ async function applyTypography(raw: TypoPayload & { ui?: any; display?: any }) {
 
   let writes = 0;
   const put = async (v: Variable | null | undefined, value: string) => { writes += await writeChanged(v, bm, value); };
-  if (displayDiffers) await put(dispVar, lg.display.family);
+  await put(dispVar, lg.display.family);
   await put(primary, lg.ui.family);
   await put(byName.get(B_W.Regular),  lg.ui.weights.Regular);
   await put(byName.get(B_W.Medium),   lg.ui.weights.Medium);
@@ -553,7 +571,26 @@ async function applyTypography(raw: TypoPayload & { ui?: any; display?: any }) {
   await put(byName.get(B_W.Bold),     lg.ui.weights.Bold);
   await put(byName.get(B_W_DISP_SEMI), lg.display.weights.SemiBold);
   await put(byName.get(B_W_DISP_BOLD), lg.display.weights.Bold);
-  if (!displayDiffers && dispVar) { try { dispVar.remove(); } catch (e) { /* still referenced */ } }
+
+  // Link every Display size to the Display family in EVERY mode (Desktop, Tablet, Mobile).
+  // Without this a new Display variable reached no text at all, and files the earlier hosted
+  // build had linked used it on Desktop only, so Tablet and Mobile drew Display text in the
+  // default font while the Display weights (e.g. "Display Bold") were meant for another one.
+  const typeCol = cols.filter(c => c.name === 'Type Styles')[0] || null;
+  const target = dispVar || primary;
+  if (typeCol) {
+    const typeVars = await getVarsByName(typeCol.id);
+    for (const name of T_DISPLAY_FAMILY) {
+      const v = typeVars.get(name);
+      if (!v) continue;
+      for (const md of typeCol.modes) {
+        const cur = v.valuesByMode[md.modeId] as VariableAlias | string | undefined;
+        if (cur && typeof cur === 'object' && cur.type === 'VARIABLE_ALIAS' && cur.id === target.id) continue;
+        await withFontLoadRetry(() => v.setValueForMode(md.modeId, figma.variables.createVariableAlias(target)));
+        writes++;
+      }
+    }
+  }
 
   return { structure, languages: [], writes };
 }

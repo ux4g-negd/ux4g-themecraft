@@ -6,9 +6,6 @@ export type ColorChange = { name: string; changed: boolean; before: string; afte
 export type WeightDetail = { label: string; before: string; after: string };
 export type FontChange = { name: string; changed: boolean; before: string; after: string; details?: WeightDetail[] };
 
-// Noto Sans ships its display cut inside the family, as "Display Medium", "Display Bold"…
-// Under a row already named Display that prefix only repeats itself, so drop it there.
-const styleLabel = (s: string) => s.replace(/^Display\s+/i, '');
 
 type Props = {
   colors: ColorChange[];   // Primary / Secondary / Tertiary (representative 500 swatch)
@@ -68,9 +65,9 @@ export function ApplySummary({ colors, anyColor, typo, anyTypo, onCancel, onConf
             {(r.details || []).map(d => (
               <span className="apply-ba apply-ba-weight" key={d.label}>
                 <span className="apply-ba-tier">{d.label} weight</span>
-                <span className="apply-ba-val">{styleLabel(d.before)}</span>
+                <span className="apply-ba-val">{d.before}</span>
                 <Icon name="arrow_forward" size={13} weight={600} />
-                <span className="apply-ba-val strong">{styleLabel(d.after)}</span>
+                <span className="apply-ba-val strong">{d.after}</span>
               </span>
             ))}
           </>

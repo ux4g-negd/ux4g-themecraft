@@ -64,6 +64,7 @@
   };
   var B_W_DISP_SEMI = "Font Weights/DisplaySemiBold";
   var B_W_DISP_BOLD = "Font Weights/DisplayBold";
+  var T_DISPLAY_FAMILY = ["L", "M", "S", "XS"].map((sz) => "Display/" + sz + "/Font Family");
   var LATIN_LANGUAGES = ["English"];
   var RECOMMENDED = { primary: ["Noto Sans"], display: ["Noto Sans"] };
   function scriptOf(languageName) {
@@ -441,7 +442,7 @@
   }
   async function applyTypography(raw) {
     const p = !raw.entries && !raw.legacy && raw.ui ? { legacy: { ui: raw.ui, display: raw.display } } : raw;
-    const { base, lang, byName, structure } = await detectStructure();
+    const { cols, base, lang, byName, structure } = await detectStructure();
     if (structure === "none") throw new Error(await noStructureMessage());
     const combos = /* @__PURE__ */ new Set();
     const add = (fam, styles) => {
@@ -493,6 +494,17 @@
     const prev = primary.valuesByMode[bm];
     if (typeof prev === "string") add(prev, ["Regular", "Medium", "SemiBold", "Bold"]);
     await preloadFonts(combos);
+    const idx = await fontIndex();
+    const lacking = (family, styles) => {
+      const has = idx.get(family);
+      return has ? styles.filter((st) => !has.has(st)) : [];
+    };
+    const bad = [];
+    const uiMissing = lacking(lg.ui.family, Object.keys(lg.ui.weights).map((k) => lg.ui.weights[k]));
+    const dispMissing = lacking(lg.display.family, [lg.display.weights.SemiBold, lg.display.weights.Bold]);
+    if (uiMissing.length) bad.push(lg.ui.family + " has no " + uiMissing.join(", "));
+    if (dispMissing.length) bad.push(lg.display.family + " has no " + dispMissing.join(", "));
+    if (bad.length) throw new Error(bad.join("; ") + ". Pick weights that font has.");
     let famDisp = byName.get(B_FAM_DISPLAY) || null;
     const displayDiffers = lg.display.family !== lg.ui.family;
     if (displayDiffers && !famDisp) {
@@ -505,7 +517,7 @@
     const put = async (v, value) => {
       writes += await writeChanged(v, bm, value);
     };
-    if (displayDiffers) await put(dispVar, lg.display.family);
+    await put(dispVar, lg.display.family);
     await put(primary, lg.ui.family);
     await put(byName.get(B_W.Regular), lg.ui.weights.Regular);
     await put(byName.get(B_W.Medium), lg.ui.weights.Medium);
@@ -513,10 +525,19 @@
     await put(byName.get(B_W.Bold), lg.ui.weights.Bold);
     await put(byName.get(B_W_DISP_SEMI), lg.display.weights.SemiBold);
     await put(byName.get(B_W_DISP_BOLD), lg.display.weights.Bold);
-    if (!displayDiffers && dispVar) {
-      try {
-        dispVar.remove();
-      } catch (e) {
+    const typeCol = cols.filter((c) => c.name === "Type Styles")[0] || null;
+    const target = dispVar || primary;
+    if (typeCol) {
+      const typeVars = await getVarsByName(typeCol.id);
+      for (const name of T_DISPLAY_FAMILY) {
+        const v = typeVars.get(name);
+        if (!v) continue;
+        for (const md of typeCol.modes) {
+          const cur = v.valuesByMode[md.modeId];
+          if (cur && typeof cur === "object" && cur.type === "VARIABLE_ALIAS" && cur.id === target.id) continue;
+          await withFontLoadRetry(() => v.setValueForMode(md.modeId, figma.variables.createVariableAlias(target)));
+          writes++;
+        }
       }
     }
     return { structure, languages: [], writes };

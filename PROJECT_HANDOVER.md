@@ -168,6 +168,16 @@ Base:      Font Family/Primary, Font Family/Display
 Type Styles alias **into** Language. Never write to the Type Styles aliases directly or the link is
 destroyed.
 
+**Older (`legacy`) files: the Display link.** Here each Display size's `Type Styles/Display/{L,M,S,XS}/Font Family`
+aliases a Base family, and the Display weights (`Font Weights/DisplaySemiBold|DisplayBold`) are
+shared by every mode. So every mode (Desktop, Tablet, Mobile) must point at the same family, or a
+weight like Noto Sans's `Display Bold` lands on another font. Figma does not flag that: it quietly
+draws the nearest style (Abhaya Libre asked for `Display Bold` renders Abhaya Libre Bold). On apply the
+plugin therefore links all four sizes, in every mode, to `Font Family/Display` (or to `Font Family/Primary`
+when the file has no Display variable), never deletes `Font Family/Display` (removal leaves dangling
+aliases and throws no error), and refuses to write a weight the chosen family does not ship. The hosted
+build linked Desktop only; files it themed are repaired the next time typography is applied.
+
 **Language classification.** `LATIN_LANGUAGES = ['English']`. Everything else in the Language
 collection is treated as Indic. The Typography tab shows a two-segment **Latin / Indic** toggle,
 Latin selected first, and one card per language.
