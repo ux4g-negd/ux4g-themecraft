@@ -7,8 +7,11 @@ export type FontEntry = {
   // Absent for the static browser-demo catalogue (token name is used as the style there).
   styles?: Partial<Record<WeightKey, string>>;
   // The family name to actually write to Figma variables; defaults to `name`.
-  // Differs only for the synthesised "Noto Sans Display" entry (writes family "Noto Sans").
+  // Differs for the synthesised "Noto Sans Display" entry (writes family "Noto Sans"), the
+  // relabelled separate Noto Sans Display family, and file fonts that aren't installed.
   figmaFamily?: string;
+  // The file's font isn't installed on this computer: labelled so, with a warning under the picker.
+  missing?: boolean;
 };
 
 const ALL = { Regular: true, Medium: true, SemiBold: true, Bold: true };
@@ -136,8 +139,38 @@ export function buildFontCatalogue(
     figmaFamily: 'Noto Sans',
   };
   const hasNoto = entries.some(e => e.name === 'Noto Sans');
-  const display = hasNoto ? [notoDisplay, ...entries] : entries;
+  // Some machines also have the separate "Noto Sans Display" family installed. Listed as is it
+  // would be a second "Noto Sans Display" that writes a different family, so label it apart.
+  const display = hasNoto
+    ? [notoDisplay, ...entries.map(e => e.name === notoDisplay.name
+        ? { ...e, name: 'Noto Sans Display (separate font)', figmaFamily: e.name }
+        : e)]
+    : entries;
   return { ui: entries, display };
+}
+
+// A font the file uses that the picker can't offer as is: not installed on this computer, or
+// installed without a "Regular" style. Without an entry of its own the picker would fall back
+// to Noto Sans, and the next apply would overwrite the file's font. Its weights are the exact
+// styles the file holds, so applying without touching it writes back what is already there.
+export function fileFontEntry(
+  family: string,
+  fileStyles: Partial<Record<WeightKey, string | null | undefined>>,
+  installedStyles: string[] | null
+): FontEntry {
+  const styles: Partial<Record<WeightKey, string>> = {};
+  const weights: Record<WeightKey, boolean> = { Regular: false, Medium: false, SemiBold: false, Bold: false };
+  const fromFigma = installedStyles ? styleMapFromFigmaStyles(installedStyles) : {};
+  for (const k of ['Regular', 'Medium', 'SemiBold', 'Bold'] as WeightKey[]) {
+    const v = fileStyles[k] || fromFigma[k];
+    if (v) { styles[k] = v; weights[k] = true; }
+  }
+  return {
+    name: family + (installedStyles ? '' : ' (not installed)'),
+    cssFamily: `"${family}", sans-serif`,
+    weights, styles, figmaFamily: family,
+    missing: !installedStyles,
+  };
 }
 
 export type WeightToken = 'Regular' | 'Medium' | 'SemiBold' | 'Bold' | 'DisplaySemiBold' | 'DisplayBold';

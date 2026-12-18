@@ -5,6 +5,7 @@ import {
   type ScaleFamily
 } from '../lib/fonts';
 import { Icon } from './Icon';
+import BlockedNotice from './BlockedNotice';
 import { Button } from './Button';
 import { Tooltip } from './Tooltip';
 import { ResetConfirmPopover } from './ColorsTab';
@@ -48,6 +49,7 @@ type Props = {
   changeCount?: number;   // combined colour + typography change count (for the footer)
   onToast: (t: { kind: 'success' | 'error'; text: string }) => void;
   onOpenApply: () => void;                      // opens the unified App-level dialog
+  blockedMessage?: string | null;              // set when this file has nothing Theme Craft can write
   onPayloadChange: (payload: unknown) => void;  // reports the current typography payload up to App
   onWeightChanges?: (changes: { ui: WeightDetail[]; display: WeightDetail[] }) => void; // weights that differ from the file
   tourRevealDefaultFont?: boolean;              // tour: force the Default-font editor open
@@ -70,7 +72,7 @@ type Props = {
 };
 
 export default function TypographyTab(props: Props) {
-  const { uiFontIdx, setUiFontIdx, displayFontIdx, setDisplayFontIdx, loaded, typoChanged, anyChanged, changeCount = 0, onToast, onOpenApply, onPayloadChange, tourRevealDefaultFont, fonts, displayFonts, defaultUi, defaultDisplay, activeFamily, setActiveFamily, onOpenSidePreview,
+  const { uiFontIdx, setUiFontIdx, displayFontIdx, setDisplayFontIdx, loaded, typoChanged, anyChanged, changeCount = 0, onToast, onOpenApply, blockedMessage, onPayloadChange, tourRevealDefaultFont, fonts, displayFonts, defaultUi, defaultDisplay, activeFamily, setActiveFamily, onOpenSidePreview,
     structure = 'none', languages = [], langEdits = {}, onLangEdit, onResetLanguage, figmaFamilies = [], figmaFonts = [] } = props;
   const [showUpdateSteps, setShowUpdateSteps] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -232,6 +234,7 @@ export default function TypographyTab(props: Props) {
         data-tour="typography"
         style={structure === 'multilingual' ? { overflow: 'hidden' } : undefined}
       >
+        {blockedMessage && <BlockedNotice message={blockedMessage} />}
         {structure === 'multilingual' && languages.length > 0 && (
           <>
             <LanguageTypography
@@ -253,10 +256,10 @@ export default function TypographyTab(props: Props) {
               <div className="section" style={{ fontSize: 11 }}>
                 <ol style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
                   <li>Duplicate the latest UX4G Design System from the Figma Community.</li>
-                  <li>Publish your duplicate as a library.</li>
-                  <li>In this file, swap your current library to the new one (Libraries &rarr; Swap library).</li>
-                  <li>Keep the old library attached until the swap finishes, then detach it.</li>
-                  <li>Re-open Theme Craft — the Language options will appear.</li>
+                  <li>Open Theme Craft in that duplicate and apply your colours and fonts there. It has a Language option for each language.</li>
+                  <li>Publish the duplicate as a library.</li>
+                  <li>In each product file, swap this design system for the new one (Libraries &rarr; Swap library).</li>
+                  <li>Updating this file itself is not possible: its variables are the older kind.</li>
                 </ol>
               </div>
             )}
@@ -287,6 +290,7 @@ export default function TypographyTab(props: Props) {
             weightOverrides={weightOverrides}
             onSetOverride={setOverride}
             onClearOverride={clearOverride}
+            note={uiFont && uiFont.missing ? <MissingFontNote family={uiFont.figmaFamily || uiFont.name} /> : null}
           />
 
           <div className="section-divider" />
@@ -310,7 +314,8 @@ export default function TypographyTab(props: Props) {
             weightOverrides={weightOverrides}
             onSetOverride={setOverride}
             onClearOverride={clearOverride}
-            note={!typoChanged.display && typoChanged.ui ? (
+            note={displayFont && displayFont.missing ? <MissingFontNote family={displayFont.figmaFamily || displayFont.name} />
+              : !typoChanged.display && typoChanged.ui ? (
               <div className="typo-note">
                 <Icon name="info" size={12} weight={500} filled />
                 <span>Display unchanged, it won't be written on Apply</span>
@@ -323,9 +328,9 @@ export default function TypographyTab(props: Props) {
 
       <div className="footer" data-tour="apply">
         <span className={`hint ${anyChanged ? 'info' : ''}`}>
-          {anyChanged ? `${changeCount} change${changeCount === 1 ? '' : 's'}` : 'No changes to apply'}
+          {blockedMessage ? 'Can\u2019t apply in this file' : anyChanged ? `${changeCount} change${changeCount === 1 ? '' : 's'}` : 'No changes to apply'}
         </span>
-        <Button intent="primary" disabled={!anyChanged} onClick={onOpenApply}>
+        <Button intent="primary" disabled={!anyChanged || !!blockedMessage} onClick={onOpenApply}>
           Review &amp; apply changes
         </Button>
       </div>
@@ -769,3 +774,12 @@ function ApplyTypoSummary({
   );
 }
 
+// The file's font isn't installed on this computer, so it can't be previewed; it is kept as is.
+function MissingFontNote({ family }: { family: string }) {
+  return (
+    <div className="typo-note">
+      <Icon name="warning" size={12} weight={500} filled />
+      <span>{family} isn’t installed on this computer. The file keeps it unless you choose another font.</span>
+    </div>
+  );
+}

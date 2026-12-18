@@ -133,8 +133,8 @@ async function noStructureMessage(): Promise<string> {
         + 'and swap the library in this file.';
     }
   } catch (e) { /* teamLibrary unavailable here */ }
-  return 'No UX4G typography variables found. Open Theme Craft in a duplicate of the UX4G Design System '
-    + 'file (the file that owns the variables).';
+  return 'This file has no UX4G variables to theme. Open Theme Craft in your own duplicate of the UX4G '
+    + 'Design System (the file that owns the variables), apply there, then publish it as a library.';
 }
 
 /* ---------- font catalogue ---------- */
@@ -208,6 +208,8 @@ async function readState() {
     structure,
     hasBase: !!base,
     hasLanguage: !!lang,
+    // Why nothing can be themed here, shown up front instead of failing at apply time.
+    blockedMessage: structure === 'none' ? await noStructureMessage() : null,
     colors: {
       primary:   pickedHex('Primary'),
       secondary: pickedHex('Secondary'),
@@ -291,15 +293,18 @@ async function readState() {
 /* ---------- apply colours ---------- */
 
 type Ramp = Record<string, string>;
-async function applyColors(palettes: Record<string, Ramp>, picked: Record<string, string>): Promise<number> {
+type LabelReport = { updated: number; failed: number; error: string | null };
+async function applyColors(palettes: Record<string, Ramp>, picked: Record<string, string>): Promise<{ count: number; labels: LabelReport }> {
   const { base, byName } = await detectStructure();
   if (!base) throw new Error(await noStructureMessage());
   const mode = base.defaultModeId;
   // Every write makes Figma redraw whatever uses that colour, so skip the ones that are already right.
-  const write = (v: Variable, hex: string, a: number) => {
+  // Returns 1 when it wrote, so the count reports real changes, not variables visited.
+  const write = (v: Variable, hex: string, a: number): number => {
     const now = v.valuesByMode[mode] as RGBA | undefined;
-    if (now && typeof now.r === 'number' && rgbToHex(now) === hex.toUpperCase() && (now.a ?? 1) === a) return;
+    if (now && typeof now.r === 'number' && rgbToHex(now) === hex.toUpperCase() && (now.a ?? 1) === a) return 0;
     v.setValueForMode(mode, { ...hexToRgb01(hex), a });
+    return 1;
   };
   // Source: the exact colour the user picked, kept as its own primitive next to the
   // ramp (Colors/Primary/Source and so on). It isn't in the file until the first Apply.
@@ -317,22 +322,18 @@ async function applyColors(palettes: Record<string, Ramp>, picked: Record<string
     count = 0;
     for (const pal of Object.keys(palettes)) {
       const source = picked[pal] && byName.get('Colors/' + pal + '/Source');
-      if (source) {
-        write(source, picked[pal], 1);
-        count++;
-      }
+      if (source) count += write(source, picked[pal], 1);
       const ramp = palettes[pal];
       for (const s of COLOR_STOPS) {
         const hex = ramp[s];
         if (!hex) continue;
         const solid = byName.get('Colors/' + pal + '/' + s);
-        if (solid) { write(solid, hex, 1); count++; }
+        if (solid) count += write(solid, hex, 1);
         const alpha = byName.get('Colors/' + pal + '/' + s + 'A');
         if (alpha) {
           const prev = alpha.valuesByMode[mode] as RGBA | undefined;
           const a = prev && typeof prev.a === 'number' ? prev.a : 1;
-          write(alpha, hex, a);
-          count++;
+          count += write(alpha, hex, a);
         }
       }
     }
@@ -342,9 +343,12 @@ async function applyColors(palettes: Record<string, Ramp>, picked: Record<string
     if (picked[pal]) seeds[pal] = { hex: picked[pal], stop500: palettes[pal]['500'] };
   }
   base.setPluginData('colorSeeds', JSON.stringify(seeds));
-  // The labels are documentation: a problem there must not report the colours as failed.
-  try { await syncColorPage(base, byName); } catch (e) { console.warn('Colour page labels not updated', e); }
-  return count;
+  // The labels are documentation: a problem there must not report the colours as failed,
+  // but it is reported, so a page left showing old values doesn't go unnoticed.
+  let labels: LabelReport;
+  try { labels = await syncColorPage(base, byName); }
+  catch (e) { labels = { updated: 0, failed: 0, error: (e as Error).message || String(e) }; }
+  return { count, labels };
 }
 
 /* ---------- colour page labels ---------- */
@@ -356,9 +360,9 @@ async function applyColors(palettes: Record<string, Ramp>, picked: Record<string
 //
 // Where a card already has an OKLCH line, only its text is written: its look belongs to the file.
 // A card without one gets a line in the file's smallest label style.
-async function syncColorPage(base: VariableCollection, byName: Map<string, Variable>): Promise<number> {
+async function syncColorPage(base: VariableCollection, byName: Map<string, Variable>): Promise<LabelReport> {
   const page = figma.root.children.filter(p => /colou?r styles/i.test(p.name))[0];
-  if (!page) return 0;
+  if (!page) return { updated: 0, failed: 0, error: null };   // no such page: nothing to keep in step
   await page.loadAsync();
 
   const byId = new Map<string, Variable>();
@@ -378,7 +382,8 @@ async function syncColorPage(base: VariableCollection, byName: Map<string, Varia
     return { card, text, hexText: text('Hex'), oklch: text('OKLCH') || texts.filter(t => /^\s*oklch/i.test(t.characters))[0] };
   });
 
-  let updated = 0;
+  let updated = 0, failed = 0;
+  let firstError: string | null = null;
   for (let i = 0; i < cards.length; i++) {
     // Pause now and then, so Figma and the plugin window don't freeze on a long page.
     if (i && i % 24 === 0) await new Promise<void>(r => setTimeout(r, 0));
@@ -428,12 +433,14 @@ async function syncColorPage(base: VariableCollection, byName: Map<string, Varia
       }
       if (changed) updated++;
     } catch (e) {
-      // This label's font isn't available here. The colours themselves are applied, so move on,
-      // without leaving a half-made line behind.
+      // Usually this label's font isn't available here. The colours themselves are applied, so
+      // move on without leaving a half-made line behind, and count it for the report.
       if (added && added.characters !== oklchLabel) added.remove();
+      failed++;
+      if (!firstError) firstError = (e as Error).message || String(e);
     }
   }
-  return updated;
+  return { updated, failed, error: firstError };
 }
 
 /* ---------- apply typography ---------- */
@@ -666,9 +673,9 @@ figma.ui.onmessage = async (msg: { type: string; payload?: any }) => {
 
     case 'apply-colors': {
       try {
-        const n = await applyColors(msg.payload?.palettes ?? {}, msg.payload?.picked ?? {});
-        figma.notify('Applied — ' + n + ' colour variables written');
-        figma.ui.postMessage({ type: 'apply-done', kind: 'colors', count: n });
+        const r = await applyColors(msg.payload?.palettes ?? {}, msg.payload?.picked ?? {});
+        figma.notify(r.count ? 'Colours applied: ' + r.count + ' variables updated' : 'Colours already up to date');
+        figma.ui.postMessage({ type: 'apply-done', kind: 'colors', count: r.count, labels: r.labels });
       } catch (e) {
         figma.notify('Could not apply colours: ' + (e as Error).message, { error: true });
         figma.ui.postMessage({ type: 'apply-error', kind: 'colors', message: (e as Error).message });

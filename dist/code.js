@@ -141,7 +141,7 @@
       }
     } catch (e) {
     }
-    return "No UX4G typography variables found. Open Theme Craft in a duplicate of the UX4G Design System file (the file that owns the variables).";
+    return "This file has no UX4G variables to theme. Open Theme Craft in your own duplicate of the UX4G Design System (the file that owns the variables), apply there, then publish it as a library.";
   }
   var FONT_INDEX = null;
   async function fontIndex() {
@@ -205,6 +205,8 @@
       structure,
       hasBase: !!base,
       hasLanguage: !!lang,
+      // Why nothing can be themed here, shown up front instead of failing at apply time.
+      blockedMessage: structure === "none" ? await noStructureMessage() : null,
       colors: {
         primary: pickedHex("Primary"),
         secondary: pickedHex("Secondary"),
@@ -298,8 +300,9 @@
     const write = (v, hex, a) => {
       var _a;
       const now = v.valuesByMode[mode];
-      if (now && typeof now.r === "number" && rgbToHex(now) === hex.toUpperCase() && ((_a = now.a) != null ? _a : 1) === a) return;
+      if (now && typeof now.r === "number" && rgbToHex(now) === hex.toUpperCase() && ((_a = now.a) != null ? _a : 1) === a) return 0;
       v.setValueForMode(mode, __spreadProps(__spreadValues({}, hexToRgb01(hex)), { a }));
+      return 1;
     };
     for (const pal of Object.keys(palettes)) {
       const name = "Colors/" + pal + "/Source";
@@ -314,25 +317,18 @@
       count = 0;
       for (const pal of Object.keys(palettes)) {
         const source = picked[pal] && byName.get("Colors/" + pal + "/Source");
-        if (source) {
-          write(source, picked[pal], 1);
-          count++;
-        }
+        if (source) count += write(source, picked[pal], 1);
         const ramp = palettes[pal];
         for (const s of COLOR_STOPS) {
           const hex = ramp[s];
           if (!hex) continue;
           const solid = byName.get("Colors/" + pal + "/" + s);
-          if (solid) {
-            write(solid, hex, 1);
-            count++;
-          }
+          if (solid) count += write(solid, hex, 1);
           const alpha = byName.get("Colors/" + pal + "/" + s + "A");
           if (alpha) {
             const prev = alpha.valuesByMode[mode];
             const a = prev && typeof prev.a === "number" ? prev.a : 1;
-            write(alpha, hex, a);
-            count++;
+            count += write(alpha, hex, a);
           }
         }
       }
@@ -342,17 +338,18 @@
       if (picked[pal]) seeds[pal] = { hex: picked[pal], stop500: palettes[pal]["500"] };
     }
     base.setPluginData("colorSeeds", JSON.stringify(seeds));
+    let labels;
     try {
-      await syncColorPage(base, byName);
+      labels = await syncColorPage(base, byName);
     } catch (e) {
-      console.warn("Colour page labels not updated", e);
+      labels = { updated: 0, failed: 0, error: e.message || String(e) };
     }
-    return count;
+    return { count, labels };
   }
   async function syncColorPage(base, byName) {
     var _a;
     const page = figma.root.children.filter((p) => /colou?r styles/i.test(p.name))[0];
-    if (!page) return 0;
+    if (!page) return { updated: 0, failed: 0, error: null };
     await page.loadAsync();
     const byId = /* @__PURE__ */ new Map();
     byName.forEach((v) => {
@@ -374,7 +371,8 @@
       const text = (name) => texts.filter((t) => t.name === name)[0];
       return { card, text, hexText: text("Hex"), oklch: text("OKLCH") || texts.filter((t) => /^\s*oklch/i.test(t.characters))[0] };
     });
-    let updated = 0;
+    let updated = 0, failed = 0;
+    let firstError = null;
     for (let i = 0; i < cards.length; i++) {
       if (i && i % 24 === 0) await new Promise((r) => setTimeout(r, 0));
       const { card, text, hexText, oklch } = cards[i];
@@ -424,9 +422,11 @@
         if (changed) updated++;
       } catch (e) {
         if (added && added.characters !== oklchLabel) added.remove();
+        failed++;
+        if (!firstError) firstError = e.message || String(e);
       }
     }
-    return updated;
+    return { updated, failed, error: firstError };
   }
   async function writeChanged(v, modeId, value) {
     if (!v || v.valuesByMode[modeId] === value) return 0;
@@ -598,9 +598,9 @@
       }
       case "apply-colors": {
         try {
-          const n = await applyColors((_b = (_a = msg.payload) == null ? void 0 : _a.palettes) != null ? _b : {}, (_d = (_c = msg.payload) == null ? void 0 : _c.picked) != null ? _d : {});
-          figma.notify("Applied \u2014 " + n + " colour variables written");
-          figma.ui.postMessage({ type: "apply-done", kind: "colors", count: n });
+          const r = await applyColors((_b = (_a = msg.payload) == null ? void 0 : _a.palettes) != null ? _b : {}, (_d = (_c = msg.payload) == null ? void 0 : _c.picked) != null ? _d : {});
+          figma.notify(r.count ? "Colours applied: " + r.count + " variables updated" : "Colours already up to date");
+          figma.ui.postMessage({ type: "apply-done", kind: "colors", count: r.count, labels: r.labels });
         } catch (e) {
           figma.notify("Could not apply colours: " + e.message, { error: true });
           figma.ui.postMessage({ type: "apply-error", kind: "colors", message: e.message });

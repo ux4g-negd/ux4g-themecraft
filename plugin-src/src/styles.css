@@ -2152,3 +2152,10 @@ button.ramp-bar:focus-visible { outline: 2px solid var(--border-focus); outline-
 .font-select-list::-webkit-scrollbar-track { background: transparent; }
 .font-select-list::-webkit-scrollbar-thumb { background: #C4C4CC; border-radius: 4px; border: 2px solid #fff; }
 .font-select-list::-webkit-scrollbar-thumb:hover { background: #9A9AA2; }
+
+/* File with no UX4G variables: shown at the top of a tab, Apply stays off */
+.blocked-notice { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px;
+  border-radius: 8px; background: #FDECEC; border: 1px solid #F3B9B9; color: #7A1F1F; }
+.blocked-notice .mat-icon { color: #B42318; margin-top: 1px; flex-shrink: 0; }
+.blocked-notice strong { display: block; font-size: 12px; color: #5C1414; }
+.blocked-notice p { margin: 4px 0 0; font-size: 11px; line-height: 1.5; }

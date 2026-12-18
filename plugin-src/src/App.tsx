@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { DEFAULTS, DEFAULT_RAMPS } from './lib/templates';
-import { UI_FONTS, DISPLAY_FONTS, SCALE_FAMILIES, buildFontCatalogue, type ScaleFamily, type FontEntry } from './lib/fonts';
+import { UI_FONTS, DISPLAY_FONTS, SCALE_FAMILIES, buildFontCatalogue, fileFontEntry, type ScaleFamily, type FontEntry } from './lib/fonts';
 import { generateRamp, isValidHex, normalizeHex, type Ramp } from './lib/ramp';
 import { inFigma, postToPlugin, onPluginMessage } from './lib/bridge';
 import ColorsTab from './components/ColorsTab';
@@ -140,6 +140,9 @@ export default function App() {
   const [langEdits, setLangEdits] = useState<Record<string, LanguageEdit>>({});
   // Apply progress: the sandbox writes can take a few seconds (font loading), so block + show a spinner.
   const [applying, setApplying] = useState(false);
+  // A file with no UX4G variables (usually one that uses the design system as a library):
+  // say so up front and keep Apply off, instead of letting the user edit and fail at the end.
+  const [blocked, setBlocked] = useState<{ message: string | null; hasBase: boolean }>({ message: null, hasBase: true });
   // Unified "Review & apply" dialog (covers colours + typography).
   const [applyOpen, setApplyOpen] = useState(false);
   // Latest typography payload, reported up from TypographyTab (which owns weight
@@ -148,7 +151,8 @@ export default function App() {
   // Older-structure files: weights the user remapped that differ from the file (one review row each).
   const [legacyWeightChanges, setLegacyWeightChanges] = useState<{ ui: WeightDetail[]; display: WeightDetail[] }>({ ui: [], display: [] });
   // Which applies are still in-flight (each gets its own apply-done from the sandbox).
-  const pendingApply = useRef<{ colors?: any; ramps?: any; typography?: any }>({});
+  // errors/notes collect each part's outcome, so one summary is shown once every part is back.
+  const pendingApply = useRef<{ colors?: any; ramps?: any; typography?: any; errors?: string[]; notes?: string[]; done?: string[] }>({});
   // The file now holds the ramps just written, so show those instead of the ones read on open.
   const keepAppliedRamps = (r: { primary?: Ramp; secondary?: Ramp; tertiary?: Ramp } | undefined) => {
     if (r) setLoadedRamps(cur => ({
@@ -158,10 +162,28 @@ export default function App() {
     }));
   };
 
-  const catalogue = useMemo(
-    () => (figmaFonts ? buildFontCatalogue(figmaFonts) : { ui: UI_FONTS, display: DISPLAY_FONTS }),
-    [figmaFonts]
-  );
+  const catalogue = useMemo(() => {
+    if (!figmaFonts) return { ui: UI_FONTS, display: DISPLAY_FONTS };
+    const c = buildFontCatalogue(figmaFonts);
+    if (structure !== 'legacy' || !legacyState) return c;
+    // Older files: make sure the file's own fonts are in the pickers even when they aren't
+    // installed here (or lack a Regular style). Otherwise the picker falls back to Noto Sans and
+    // the next apply overwrites the file's font. Added at the end so other indexes don't move.
+    const fam = (f: FontEntry) => f.figmaFamily ?? f.name;
+    const installed = (family: string) => {
+      const hit = figmaFonts.filter(f => f.family === family)[0];
+      return hit ? hit.styles : null;
+    };
+    const w = legacyState.weights || {};
+    const ui: string | null = legacyState.uiFamily;
+    // A file without a Display variable draws Display text in its default font.
+    const disp: string | null = legacyState.displayFamily || legacyState.uiFamily;
+    const extraUi = ui && !c.ui.some(f => fam(f) === ui)
+      ? [fileFontEntry(ui, { Regular: w.Regular, Medium: w.Medium, SemiBold: w.SemiBold, Bold: w.Bold }, installed(ui))] : [];
+    const extraDisplay = disp && !c.display.some(f => fam(f) === disp)
+      ? [fileFontEntry(disp, { SemiBold: w.DisplaySemiBold, Bold: w.DisplayBold }, installed(disp))] : [];
+    return { ui: c.ui.concat(extraUi), display: c.display.concat(extraDisplay) };
+  }, [figmaFonts, structure, legacyState]);
   const uiFonts: FontEntry[] = catalogue.ui;
   const displayFonts: FontEntry[] = catalogue.display;
 
@@ -176,9 +198,27 @@ export default function App() {
   const showToast = useCallback((t: Toast) => setToast(t), []);
   useEffect(() => {
     if (!toast) return;
-    const id = setTimeout(() => setToast(null), 2800);
+    const id = setTimeout(() => setToast(null), toast.kind === 'error' ? 7000 : 2800);
     return () => clearTimeout(id);
   }, [toast]);
+
+  // Once every part of an apply has answered, show one message that says what really happened.
+  const finishApplyIfDone = useCallback(() => {
+    const pend = pendingApply.current;
+    if (pend.colors || pend.typography) return;
+    const done = pend.done || [], errors = pend.errors || [], notes = pend.notes || [];
+    pendingApply.current = {};
+    setApplying(false);
+    if (!done.length && !errors.length) return;
+    if (errors.length) {
+      const ok = done.length ? done.join(' and ') + ' applied. ' : '';
+      showToast({ kind: 'error', text: ok + errors.join('. ') });
+    } else if (notes.length) {
+      showToast({ kind: 'error', text: done.join(' and ') + ' applied, but ' + notes.join('; ') + '.' });
+    } else {
+      showToast({ kind: 'success', text: 'Changes applied to file' });
+    }
+  }, [showToast]);
 
   // When running inside Figma: read the file's current values + fonts on open.
   useEffect(() => {
@@ -199,6 +239,7 @@ export default function App() {
         setLoadedRamps({ primary: r.primary || null, secondary: r.secondary || null, tertiary: r.tertiary || null });
         setLoadedFamilies({ ui: (m.fonts && m.fonts.uiFamily) || null, display: (m.fonts && m.fonts.displayFamily) || null });
         if (m.structure) setStructure(m.structure);
+        setBlocked({ message: m.blockedMessage || null, hasBase: m.hasBase !== false });
         if (Array.isArray(m.languages)) setLanguages(m.languages);
         if (m.legacy !== undefined) setLegacyState(m.legacy);
         setLangEdits({});
@@ -207,6 +248,16 @@ export default function App() {
         setFigmaFonts(Array.isArray(m.families) ? m.families : []);
       } else if (m.type === 'apply-done') {
         const pend = pendingApply.current;
+        // A late reply to an apply that was already wrapped up (e.g. after the time-out) still
+        // updates the saved values below, but must not show a second message.
+        const wasPending = m.kind === 'typography' ? !!pend.typography : !!pend.colors;
+        if (wasPending) (pend.done = pend.done || []).push(m.kind === 'typography' ? 'Typography' : 'Colours');
+        if (m.kind === 'colors' && m.labels && (m.labels.failed > 0 || m.labels.error)) {
+          (pend.notes = pend.notes || []).push(m.labels.failed > 0
+            ? m.labels.failed + ' swatch label' + (m.labels.failed === 1 ? '' : 's') + ' on the Color Styles page could not be updated'
+              + (m.labels.error ? ' (' + m.labels.error + ')' : '')
+            : 'the Color Styles page labels could not be updated (' + m.labels.error + ')');
+        }
         if (m.kind === 'typography') {
           if (pend.typography && pend.typography.langEdits) { setLangEdits({}); postToPlugin({ type: 'refresh' }); }
           // Re-read the file so its new weights become the baseline and the change clears.
@@ -214,21 +265,21 @@ export default function App() {
           delete pend.typography;
         }
         else { if (pend.colors) { setLoadedColors(pend.colors); keepAppliedRamps(pend.ramps); } delete pend.colors; delete pend.ramps; }
-        // Only clear the overlay + toast once every requested apply has come back.
-        if (!pend.colors && !pend.typography) {
-          setApplying(false);
-          showToast({ kind: 'success', text: 'Changes applied to file' });
-        }
+        if (wasPending) finishApplyIfDone();
       } else if (m.type === 'apply-error') {
-        pendingApply.current = {};
-        setApplying(false);
-        showToast({ kind: 'error', text: m.message || 'Apply failed' });
+        // Only the part that failed is dropped; the other part may still be running, and when
+        // it succeeds its changes must clear from the count like any successful apply.
+        const pend = pendingApply.current;
+        const label = m.kind === 'typography' ? 'Typography' : 'Colours';
+        if (m.kind === 'typography') delete pend.typography; else { delete pend.colors; delete pend.ramps; }
+        (pend.errors = pend.errors || []).push(label + ' not applied: ' + (m.message || 'unknown error'));
+        finishApplyIfDone();
       }
     });
     postToPlugin({ type: 'ready' });
     postToPlugin({ type: 'list-fonts' });
     return off;
-  }, [showToast]);
+  }, [showToast, finishApplyIfDone]);
 
   // Safety net: never leave the overlay stuck if the sandbox doesn't reply. A big file can
   // honestly need a minute, so wait longer than that. What was sent stays in pendingApply,
@@ -236,6 +287,7 @@ export default function App() {
   useEffect(() => {
     if (!applying) return;
     const id = setTimeout(() => {
+      pendingApply.current = {};
       setApplying(false);
       showToast({ kind: 'error', text: 'Figma is taking too long. Check the file, then try again' });
     }, 120000);
@@ -243,6 +295,11 @@ export default function App() {
   }, [applying, showToast]);
 
   const famOf = (f: FontEntry) => f.figmaFamily ?? f.name;
+  // Review label: the picker's name, plus the family written when the two differ in a way that
+  // matters (the separate Noto Sans Display font), so two different fonts never read as one.
+  const fontLabel = (f: FontEntry | undefined) => !f ? '\u2014'
+    : (f.figmaFamily && f.figmaFamily !== f.name && !f.name.startsWith(f.figmaFamily + ' (') && f.name !== 'Noto Sans Display'
+        ? f.name + ' (' + f.figmaFamily + ')' : f.name);
   // Canonical UX4G defaults (independent of the alphabetically-sorted catalogue order).
   const canonUiIdx = Math.max(0, uiFonts.findIndex(f => famOf(f) === 'Noto Sans'));
   const canonDisplayIdx = Math.max(0, displayFonts.findIndex(f => f.name === 'Noto Sans Display'));
@@ -253,13 +310,15 @@ export default function App() {
     if (fontsHydrated || !figmaFonts || !stateReceived) return;
     let ui = loadedFamilies.ui ? uiFonts.findIndex(f => famOf(f) === loadedFamilies.ui) : -1;
     if (ui < 0) ui = canonUiIdx;
-    // null display family means the file hasn't split out a display family → canonical Noto Sans Display.
-    let disp = loadedFamilies.display ? displayFonts.findIndex(f => famOf(f) === loadedFamilies.display) : canonDisplayIdx;
+    // No display family: an older file draws Display text in its default font, so start there.
+    // (A multilingual file doesn't use this picker for applying.)
+    const dispFamily = loadedFamilies.display || (structure === 'legacy' ? loadedFamilies.ui : null);
+    let disp = dispFamily ? displayFonts.findIndex(f => famOf(f) === dispFamily) : canonDisplayIdx;
     if (disp < 0) disp = canonDisplayIdx;
     setUiFontIdx(ui); setDisplayFontIdx(disp);
     setLoadedFonts({ ui, display: disp });
     setFontsHydrated(true);
-  }, [figmaFonts, stateReceived, loadedFamilies, uiFonts, displayFonts, fontsHydrated, canonUiIdx, canonDisplayIdx]);
+  }, [figmaFonts, stateReceived, loadedFamilies, uiFonts, displayFonts, fontsHydrated, canonUiIdx, canonDisplayIdx, structure]);
 
   const onLangEdit = useCallback((modeId: string, patch: LanguageEdit) => {
     setLangEdits(prev => ({ ...prev, [modeId]: { ...(prev[modeId] || {}), ...patch } }));
@@ -321,20 +380,25 @@ export default function App() {
     secondary: secondaryHex !== loadedColors.secondary,
     tertiary:  tertiaryHex  !== loadedColors.tertiary
   };
-  const anyColorsChanged = colorsChanged.primary || colorsChanged.secondary || colorsChanged.tertiary;
+  const anyColorsChangedRaw = colorsChanged.primary || colorsChanged.secondary || colorsChanged.tertiary;
 
   const typoChanged = {
     ui:      uiFontIdx !== loadedFonts.ui,
     display: displayFontIdx !== loadedFonts.display,
     weights: legacyWeightChanges.ui.length + legacyWeightChanges.display.length > 0
   };
-  const anyTypoChanged = structure === 'multilingual'
+  // Nothing can be written where the file has no UX4G variables (Base for colours,
+  // Base or Language fonts for typography), so edits there are never counted or sent.
+  const colorsBlockedMsg = inFigma() && !blocked.hasBase ? blocked.message : null;
+  const typoBlockedMsg = inFigma() && stateReceived && structure === 'none' ? blocked.message : null;
+  const anyTypoChanged = !typoBlockedMsg && (structure === 'multilingual'
     ? anyLangChanged
-    : (typoChanged.ui || typoChanged.display || typoChanged.weights);
+    : (typoChanged.ui || typoChanged.display || typoChanged.weights));
+  const anyColorsChanged = anyColorsChangedRaw && !colorsBlockedMsg;
   const anyChanged = anyColorsChanged || anyTypoChanged;
-  const colorChangeCount = [colorsChanged.primary, colorsChanged.secondary,
-                            colorsChanged.tertiary].filter(Boolean).length;
-  const changeCount = colorChangeCount + (structure === 'multilingual'
+  const colorChangeCount = anyColorsChanged ? [colorsChanged.primary, colorsChanged.secondary,
+                            colorsChanged.tertiary].filter(Boolean).length : 0;
+  const changeCount = colorChangeCount + (!anyTypoChanged ? 0 : structure === 'multilingual'
     ? langFontChanges.length
     : [typoChanged.ui || legacyWeightChanges.ui.length > 0,
        typoChanged.display || legacyWeightChanges.display.length > 0].filter(Boolean).length);
@@ -352,7 +416,7 @@ export default function App() {
     { name: 'Default font', changed: typoChanged.ui || legacyWeightChanges.ui.length > 0,
       before: famOf(uiFonts[loadedFonts.ui] ?? uiFonts[0]), after: famOf(uiFont), details: legacyWeightChanges.ui },
     { name: 'Display font', changed: typoChanged.display || legacyWeightChanges.display.length > 0,
-      before: (displayFonts[loadedFonts.display] ?? displayFonts[0])?.name, after: displayFont?.name,
+      before: fontLabel(displayFonts[loadedFonts.display] ?? displayFonts[0]), after: fontLabel(displayFont),
       details: legacyWeightChanges.display },
   ];
   const fontChanges = structure === 'multilingual'
@@ -500,6 +564,7 @@ export default function App() {
             colorsChanged={colorsChanged}
             onToast={showToast}
             onOpenApply={() => setApplyOpen(true)}
+            blockedMessage={colorsBlockedMsg}
             templateModalOpen={templateModalOpen}
             onTemplateModalClose={() => setTemplateModalOpen(false)}
             onOpenSidePreview={setSidePreview}
@@ -515,6 +580,7 @@ export default function App() {
             changeCount={changeCount}
             onToast={showToast}
             onOpenApply={() => setApplyOpen(true)}
+            blockedMessage={typoBlockedMsg}
             onPayloadChange={(p) => { typoPayloadRef.current = p; }}
             onWeightChanges={setLegacyWeightChanges}
             tourRevealDefaultFont={tourRevealFont}

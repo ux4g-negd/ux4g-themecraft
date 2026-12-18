@@ -19,6 +19,7 @@ function pillStyle(hex: string): { color: string; background: string } {
 }
 import { CURATED_CATEGORIES, DBIM, DEFAULTS, type CuratedTemplate, type DbimTemplate, type CategoryName } from '../lib/templates';
 import { Icon } from './Icon';
+import BlockedNotice from './BlockedNotice';
 import { Button } from './Button';
 import { Tooltip } from './Tooltip';
 import { ColorPicker } from './ColorPicker';
@@ -49,6 +50,7 @@ type Props = {
   colorsChanged: { primary: boolean; secondary: boolean; tertiary: boolean };
   onToast: (t: { kind: 'success' | 'error'; text: string }) => void;
   onOpenApply: () => void;   // opens the unified App-level review/apply dialog
+  blockedMessage?: string | null;              // set when this file has nothing Theme Craft can write
   templateModalOpen?: boolean;
   onTemplateModalClose?: () => void;
   onOpenSidePreview?: (t: SidePreviewType) => void;
@@ -64,7 +66,7 @@ export default function ColorsTab(props: Props) {
     secondaryHex, setSecondaryHex,
     tertiaryHex, setTertiaryHex,
     primaryRamp, secondaryRamp, tertiaryRamp,
-    anyChanged, changeCount = 0, onToast, onOpenApply,
+    anyChanged, changeCount = 0, onToast, onOpenApply, blockedMessage,
     templateModalOpen, onTemplateModalClose,
   } = props;
 
@@ -166,6 +168,7 @@ export default function ColorsTab(props: Props) {
       </div>
 
       <div className="body" ref={bodyRef}>
+        {blockedMessage && <BlockedNotice message={blockedMessage} />}
         <PaletteSection
           tourId="primary"
           pulseEdit={pulsePrimaryEdit}
@@ -253,11 +256,11 @@ export default function ColorsTab(props: Props) {
 
       <div className="footer" data-tour="apply">
         <span className={`hint ${anyChanged ? 'info' : ''}`}>
-          {anyChanged ? `${changeCount} change${changeCount === 1 ? '' : 's'}` : 'No changes to apply'}
+          {blockedMessage ? 'Can\u2019t apply in this file' : anyChanged ? `${changeCount} change${changeCount === 1 ? '' : 's'}` : 'No changes to apply'}
         </span>
         <Button
           intent="primary"
-          disabled={!anyChanged}
+          disabled={!anyChanged || !!blockedMessage}
           onClick={onOpenApply}
         >Review &amp; apply changes</Button>
       </div>
