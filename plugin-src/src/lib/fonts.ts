@@ -45,16 +45,32 @@ export const DISPLAY_FONTS: FontEntry[] = [
   ...UI_FONTS
 ];
 
+// The UX4G weight ladder, lightest to heaviest.
+export const WEIGHT_LADDER: WeightKey[] = ['Regular', 'Medium', 'SemiBold', 'Bold'];
+
+// When a font lacks a tier, the nearest weight it has stands in: one step down first, then one
+// step up, then further out the same way (two down, two up). With four tiers this never goes
+// two steps down while one or two steps up is free; it only does so at the ends of the ladder
+// (Bold with no SemiBold falls to Medium). So Regular body text is never promoted to Bold when
+// Medium exists, and SemiBold headings take Medium before Bold.
+export function nearestWeight(token: WeightKey, has: (w: WeightKey) => boolean): WeightKey | null {
+  const i = WEIGHT_LADDER.indexOf(token);
+  if (i < 0) return null;
+  if (has(token)) return token;
+  for (let d = 1; d < WEIGHT_LADDER.length; d++) {
+    const down = WEIGHT_LADDER[i - d], up = WEIGHT_LADDER[i + d];
+    if (down && has(down)) return down;
+    if (up && has(up)) return up;
+  }
+  return null;
+}
+
 // Helper: resolve a UX4G weight token to a CSS style string for a given font.
 // Returns { style, fallback } where fallback is true if the font doesn't have the requested weight.
 export function resolveWeight(font: FontEntry, token: WeightKey): { style: string; fallback: boolean } {
   if (font.weights[token]) return { style: token, fallback: false };
-  // Fallback chain
-  const order: WeightKey[] = ['SemiBold', 'Bold', 'Medium', 'Regular'];
-  for (const w of order) {
-    if (font.weights[w]) return { style: w, fallback: true };
-  }
-  return { style: 'Regular', fallback: true };
+  const near = nearestWeight(token, w => !!font.weights[w]);
+  return { style: near || 'Regular', fallback: true };
 }
 
 // Returns the list of available weights on a font (in conventional order)

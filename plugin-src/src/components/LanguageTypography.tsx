@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import { Tooltip } from './Tooltip';
+import { nearestWeight, type WeightKey } from '../lib/fonts';
 
 /* Values below mirror the Figma spec (ThemeCraft Plugin → Theme Craft 3.0 → Language Card).
    Card 16px padding / 20px gap · header name 20px · weight rows 32px · columns 156 / 28 / fill. */
@@ -157,8 +158,8 @@ export function autoWeight(lang: LanguageRow, edit: LanguageEdit, kind: 'primary
   const cov: any = coverageOf(family, fontIndex) || (kind === 'primary' ? lang.coverage.primary : lang.coverage.display);
   if (!cov) return token;
   if (cov[token]) return cov[token];
-  const first = (['SemiBold', 'Bold', 'Medium', 'Regular'] as const).filter(k => cov[k])[0];
-  return first ? cov[first] : token;
+  const near = nearestWeight(token as WeightKey, k => !!cov[k]);
+  return near ? cov[near] : token;
 }
 export function effectiveWeight(lang: LanguageRow, edit: LanguageEdit, kind: 'primary' | 'display', token: string,
                                 fontIndex: { family: string; styles: string[] }[]): string {
