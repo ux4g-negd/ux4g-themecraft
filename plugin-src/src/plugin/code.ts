@@ -510,6 +510,43 @@ async function applyTypography(raw: TypoPayload & { ui?: any; display?: any }) {
     }
     await preloadFonts(combos);
 
+    // Figma does not reject a weight the font lacks: it quietly draws the nearest style
+    // (Anek Odia asked for "Display Bold" draws Anek Odia Bold). So check every family and
+    // weight pair this apply changes, before writing anything, and stop with a clear message.
+    // A pair the apply leaves as it is isn't checked: refusing for it would block unrelated edits.
+    const idx = await fontIndex();
+    const strAt = (v: Variable | null | undefined, mode: string) => {
+      const x = v ? v.valuesByMode[mode] : undefined;
+      return typeof x === 'string' ? x : null;
+    };
+    const bad: string[] = [];
+    for (const e of entries) {
+      const langName = (lang.modes.filter(m => m.modeId === e.modeId)[0] || { name: '' }).name;
+      // Display sizes use the Display family when the file has one, else the Primary family.
+      const curP = strAt(famP, e.modeId);
+      const curD = famD ? strAt(famD, e.modeId) : curP;
+      const newP = e.primary.family;
+      const newD = famD ? e.display.family : newP;
+      const lacking = new Map<string, string[]>();
+      const check = (family: string, curFamily: string | null, weightVar: Variable | undefined, style: string | undefined) => {
+        if (!style) return;
+        if (family === curFamily && style === strAt(weightVar, e.modeId)) return;   // unchanged
+        const has = idx.get(family);
+        if (!has || has.has(style)) return;   // not installed here: can't tell
+        const list = lacking.get(family) || [];
+        if (list.indexOf(style) < 0) list.push(style);
+        lacking.set(family, list);
+      };
+      check(newP, curP, byName.get(L_W.Regular),  e.primary.weights.Regular);
+      check(newP, curP, byName.get(L_W.Medium),   e.primary.weights.Medium);
+      check(newP, curP, byName.get(L_W.SemiBold), e.primary.weights.SemiBold);
+      check(newP, curP, byName.get(L_W.Bold),     e.primary.weights.Bold);
+      check(newD, curD, byName.get(L_W_DISP_DEF),    e.display.weights.SemiBold);
+      check(newD, curD, byName.get(L_W_DISP_STRONG), e.display.weights.Bold);
+      lacking.forEach((styles, family) => bad.push(langName + ': ' + family + ' has no ' + styles.join(', ')));
+    }
+    if (bad.length) throw new Error(bad.join('; ') + '. Pick weights that font has.');
+
     let writes = 0;
     for (const e of entries) {
       const put = async (v: Variable | null | undefined, value: string) => { writes += await writeChanged(v, e.modeId, value); };
@@ -689,7 +726,7 @@ figma.ui.onmessage = async (msg: { type: string; payload?: any }) => {
         const label = r.structure === 'multilingual'
           ? (r.languages.length > 2 ? r.languages.length + ' languages' : r.languages.join(' + '))
           : 'typography';
-        figma.notify('Applied ' + label);
+        figma.notify(r.writes ? 'Applied ' + label : 'Typography already up to date');
         figma.ui.postMessage({ type: 'apply-done', kind: 'typography', ...r });
       } catch (e) {
         figma.notify('Could not apply typography: ' + (e as Error).message, { error: true });

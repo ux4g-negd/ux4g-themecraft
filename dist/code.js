@@ -465,6 +465,37 @@
         if (typeof prevD === "string") add(prevD, ["Regular", "SemiBold", "Bold"]);
       }
       await preloadFonts(combos);
+      const idx2 = await fontIndex();
+      const strAt = (v, mode) => {
+        const x = v ? v.valuesByMode[mode] : void 0;
+        return typeof x === "string" ? x : null;
+      };
+      const bad2 = [];
+      for (const e of entries) {
+        const langName = (lang.modes.filter((m) => m.modeId === e.modeId)[0] || { name: "" }).name;
+        const curP = strAt(famP, e.modeId);
+        const curD = famD ? strAt(famD, e.modeId) : curP;
+        const newP = e.primary.family;
+        const newD = famD ? e.display.family : newP;
+        const lacking2 = /* @__PURE__ */ new Map();
+        const check = (family, curFamily, weightVar, style) => {
+          if (!style) return;
+          if (family === curFamily && style === strAt(weightVar, e.modeId)) return;
+          const has = idx2.get(family);
+          if (!has || has.has(style)) return;
+          const list = lacking2.get(family) || [];
+          if (list.indexOf(style) < 0) list.push(style);
+          lacking2.set(family, list);
+        };
+        check(newP, curP, byName.get(L_W.Regular), e.primary.weights.Regular);
+        check(newP, curP, byName.get(L_W.Medium), e.primary.weights.Medium);
+        check(newP, curP, byName.get(L_W.SemiBold), e.primary.weights.SemiBold);
+        check(newP, curP, byName.get(L_W.Bold), e.primary.weights.Bold);
+        check(newD, curD, byName.get(L_W_DISP_DEF), e.display.weights.SemiBold);
+        check(newD, curD, byName.get(L_W_DISP_STRONG), e.display.weights.Bold);
+        lacking2.forEach((styles, family) => bad2.push(langName + ": " + family + " has no " + styles.join(", ")));
+      }
+      if (bad2.length) throw new Error(bad2.join("; ") + ". Pick weights that font has.");
       let writes2 = 0;
       for (const e of entries) {
         const put2 = async (v, value) => {
@@ -611,7 +642,7 @@
         try {
           const r = await applyTypography(msg.payload);
           const label = r.structure === "multilingual" ? r.languages.length > 2 ? r.languages.length + " languages" : r.languages.join(" + ") : "typography";
-          figma.notify("Applied " + label);
+          figma.notify(r.writes ? "Applied " + label : "Typography already up to date");
           figma.ui.postMessage(__spreadValues({ type: "apply-done", kind: "typography" }, r));
         } catch (e) {
           figma.notify("Could not apply typography: " + e.message, { error: true });
